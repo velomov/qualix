@@ -1,0 +1,28 @@
+{
+  "repository": "mongodb-example",
+  "description": "Example configuration using MongoDB",
+  "version": "1.0",
+  "database": {
+    "type": "mongodb",
+    "connection_string": "mongodb://localhost:27017/qualix_db",
+    "timeout": 30
+  },
+  "plugins": [
+    {
+      "name": "junit",
+      "enabled": true,
+      "config": {
+        "command": "make test",
+        "working_directory": ".",
+        "output_directory": "build/test-results",
+        "report_pattern": "*.xml",
+        "timeout": 3600,
+        "environment": {}
+      }
+    }
+  ],
+  "tags": {
+    "team": "qa",
+    "project": "main"
+  }
+}

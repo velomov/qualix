@@ -1,0 +1,40 @@
+{
+  "repository": "sample-repo",
+  "description": "Example configuration for Qualix",
+  "version": "1.0",
+  "database": {
+    "type": "sqlite",
+    "connection_string": "sqlite:///qualix.db",
+    "timeout": 30
+  },
+  "plugins": [
+    {
+      "name": "junit",
+      "enabled": true,
+      "config": {
+        "command": "pytest --junit-xml=test-results/junit.xml",
+        "working_directory": ".",
+        "output_directory": "test-results",
+        "report_pattern": "junit.xml",
+        "timeout": 600,
+        "environment": {}
+      }
+    },
+    {
+      "name": "gcov",
+      "enabled": true,
+      "config": {
+        "command": "make coverage",
+        "working_directory": ".",
+        "output_directory": "coverage",
+        "report_pattern": "coverage.json",
+        "timeout": 1200,
+        "environment": {}
+      }
+    }
+  ],
+  "tags": {
+    "team": "development",
+    "environment": "ci"
+  }
+}

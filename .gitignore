@@ -333,3 +333,6 @@ test-results/
 coverage/
 *.json.bak
 >>>>>>> ce50655 (Initial commit)
+
+# Local database server data (docker-compose volumes)
+db/*_data/

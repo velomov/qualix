@@ -19,9 +19,16 @@ dependencies = [
     "sqlalchemy>=2.0.0",
     "pymongo>=4.0.0",
     "python-dotenv>=0.21.0",
+    "psycopg[binary]>=3.1",
+    "sqlmodel>=0.0.22",
+    "lizard>=1.17",
+    "pydot>=1.4",
 ]
 
 [project.optional-dependencies]
+mariadb = [
+    "pymysql>=1.1",
+]
 dev = [
     "pytest>=7.0.0",
     "pytest-cov>=4.0.0",
@@ -36,13 +43,38 @@ docs = [
     "sphinx-design>=0.4.0",
     "plantuml-markdown>=3.9.0",
 ]
+gui = [
+    "PyQt5>=5.15.0",
+    "qtpy>=2.0.0",
+]
 
 [project.scripts]
 qualix = "qualix.cli:app"
 
-[tool.setuptools]
-packages = ["qualix"]
-package-dir = {"" = "src"}
+[tool.setuptools.packages.find]
+where = [
+    "src",
+    "extensions/qualix_junit/src",
+    "extensions/qualix_gcov/src",
+    "extensions/qualix_custom/src",
+    "extensions/qualix_confluence/src",
+    "extensions/qualix_cppcheck/src",
+    "extensions/qualix_lizard/src",
+    "extensions/qualix_gcc/src",
+    "extensions/qualix_graphviz/src",
+]
+include = [
+    "qualix", "qualix.*",
+    "qualix_junit", "qualix_junit.*",
+    "qualix_gcov", "qualix_gcov.*",
+    "qualix_custom", "qualix_custom.*",
+    "qualix_confluence", "qualix_confluence.*",
+    "qualix_cppcheck", "qualix_cppcheck.*",
+    "qualix_lizard", "qualix_lizard.*",
+    "qualix_gcc", "qualix_gcc.*",
+    "qualix_graphviz", "qualix_graphviz.*",
+]
+exclude = ["*.__pycache__"]
 
 [tool.setuptools.package-data]
 qualix = ["py.typed"]
@@ -64,3 +96,6 @@ disallow_untyped_defs = false
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "--cov=qualix --cov-report=html --cov-report=term-missing"
+markers = [
+    "integration: marks integration tests that require external services",
+]

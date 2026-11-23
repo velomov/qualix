@@ -1,0 +1,1464 @@
+{
+    "$defs": {
+        "CoverageReportFile": {
+            "additionalProperties": false,
+            "properties": {
+                "id": {
+                    "description": "Unique file coverage identifier",
+                    "format": "uuid",
+                    "title": "Id",
+                    "type": "string"
+                },
+                "coverage_run_id": {
+                    "description": "FK to coverage run",
+                    "format": "uuid",
+                    "title": "Coverage Run Id",
+                    "type": "string"
+                },
+                "file_path": {
+                    "description": "Repo-relative file path",
+                    "title": "File Path",
+                    "type": "string"
+                },
+                "line_percent": {
+                    "anyOf": [
+                        {
+                            "type": "number"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Line coverage percent (0-100)",
+                    "title": "Line Percent"
+                },
+                "branch_percent": {
+                    "anyOf": [
+                        {
+                            "type": "number"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Branch coverage percent (0-100)",
+                    "title": "Branch Percent"
+                },
+                "function_percent": {
+                    "anyOf": [
+                        {
+                            "type": "number"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Function coverage percent (0-100)",
+                    "title": "Function Percent"
+                },
+                "lines_total": {
+                    "anyOf": [
+                        {
+                            "type": "integer"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Executable lines in file",
+                    "title": "Lines Total"
+                },
+                "lines_covered": {
+                    "anyOf": [
+                        {
+                            "type": "integer"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Covered lines in file",
+                    "title": "Lines Covered"
+                },
+                "branches_total": {
+                    "anyOf": [
+                        {
+                            "type": "integer"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Branches in file",
+                    "title": "Branches Total"
+                },
+                "branches_covered": {
+                    "anyOf": [
+                        {
+                            "type": "integer"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Covered branches in file",
+                    "title": "Branches Covered"
+                },
+                "functions_total": {
+                    "anyOf": [
+                        {
+                            "type": "integer"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Functions in file",
+                    "title": "Functions Total"
+                },
+                "functions_covered": {
+                    "anyOf": [
+                        {
+                            "type": "integer"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Covered functions in file",
+                    "title": "Functions Covered"
+                },
+                "language": {
+                    "anyOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Optional language hint",
+                    "title": "Language"
+                }
+            },
+            "required": [
+                "coverage_run_id",
+                "file_path"
+            ],
+            "title": "CoverageReportFile",
+            "type": "object"
+        },
+        "CoverageReportFunction": {
+            "additionalProperties": false,
+            "properties": {
+                "id": {
+                    "description": "Unique function coverage identifier",
+                    "format": "uuid",
+                    "title": "Id",
+                    "type": "string"
+                },
+                "coverage_file_id": {
+                    "description": "FK to coverage file",
+                    "format": "uuid",
+                    "title": "Coverage File Id",
+                    "type": "string"
+                },
+                "name": {
+                    "description": "Function name",
+                    "title": "Name",
+                    "type": "string"
+                },
+                "line_start": {
+                    "anyOf": [
+                        {
+                            "type": "integer"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Start line of function",
+                    "title": "Line Start"
+                },
+                "line_end": {
+                    "anyOf": [
+                        {
+                            "type": "integer"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "End line of function",
+                    "title": "Line End"
+                },
+                "exec_count": {
+                    "anyOf": [
+                        {
+                            "type": "integer"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Execution count",
+                    "title": "Exec Count"
+                },
+                "is_inlined": {
+                    "anyOf": [
+                        {
+                            "type": "boolean"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Function is inlined",
+                    "title": "Is Inlined"
+                }
+            },
+            "required": [
+                "coverage_file_id",
+                "name"
+            ],
+            "title": "CoverageReportFunction",
+            "type": "object"
+        },
+        "CoverageReportLine": {
+            "additionalProperties": false,
+            "properties": {
+                "id": {
+                    "description": "Unique line coverage identifier",
+                    "format": "uuid",
+                    "title": "Id",
+                    "type": "string"
+                },
+                "coverage_file_id": {
+                    "description": "FK to coverage file",
+                    "format": "uuid",
+                    "title": "Coverage File Id",
+                    "type": "string"
+                },
+                "line_number": {
+                    "description": "Line number in file",
+                    "title": "Line Number",
+                    "type": "integer"
+                },
+                "exec_count": {
+                    "anyOf": [
+                        {
+                            "type": "integer"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Execution count for this line",
+                    "title": "Exec Count"
+                },
+                "is_branch": {
+                    "anyOf": [
+                        {
+                            "type": "boolean"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Line contains a branch",
+                    "title": "Is Branch"
+                },
+                "branches_total": {
+                    "anyOf": [
+                        {
+                            "type": "integer"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Number of branches on line",
+                    "title": "Branches Total"
+                },
+                "branches_covered": {
+                    "anyOf": [
+                        {
+                            "type": "integer"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Covered branches on line",
+                    "title": "Branches Covered"
+                }
+            },
+            "required": [
+                "coverage_file_id",
+                "line_number"
+            ],
+            "title": "CoverageReportLine",
+            "type": "object"
+        },
+        "CoverageReportRun": {
+            "additionalProperties": false,
+            "properties": {
+                "id": {
+                    "description": "Unique coverage run identifier",
+                    "format": "uuid",
+                    "title": "Id",
+                    "type": "string"
+                },
+                "build_id": {
+                    "description": "FK to build header",
+                    "format": "uuid",
+                    "title": "Build Id",
+                    "type": "string"
+                },
+                "report_id": {
+                    "anyOf": [
+                        {
+                            "format": "uuid",
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "FK to container report",
+                    "title": "Report Id"
+                },
+                "report_schema_id": {
+                    "anyOf": [
+                        {
+                            "format": "uuid",
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Optional FK to registered report schema",
+                    "title": "Report Schema Id"
+                },
+                "tool": {
+                    "default": "gcov",
+                    "description": "Coverage tool name (gcov, lcov, etc.)",
+                    "title": "Tool",
+                    "type": "string"
+                },
+                "tool_version": {
+                    "anyOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Coverage tool version",
+                    "title": "Tool Version"
+                },
+                "source_type": {
+                    "$ref": "#/$defs/SourceType",
+                    "default": "gcov",
+                    "description": "Normalized source type"
+                },
+                "source_uri": {
+                    "anyOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Where the raw coverage report came from",
+                    "title": "Source Uri"
+                },
+                "schema_version": {
+                    "anyOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Version of the ingested schema",
+                    "title": "Schema Version"
+                },
+                "run_status": {
+                    "$ref": "#/$defs/CoverageRunStatus",
+                    "default": "completed",
+                    "description": "Execution outcome of the coverage run"
+                },
+                "line_percent": {
+                    "anyOf": [
+                        {
+                            "type": "number"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Overall line coverage percent (0-100)",
+                    "title": "Line Percent"
+                },
+                "branch_percent": {
+                    "anyOf": [
+                        {
+                            "type": "number"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Overall branch coverage percent (0-100)",
+                    "title": "Branch Percent"
+                },
+                "function_percent": {
+                    "anyOf": [
+                        {
+                            "type": "number"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Overall function coverage percent (0-100)",
+                    "title": "Function Percent"
+                },
+                "lines_total": {
+                    "anyOf": [
+                        {
+                            "type": "integer"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Total executable lines",
+                    "title": "Lines Total"
+                },
+                "lines_covered": {
+                    "anyOf": [
+                        {
+                            "type": "integer"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Covered executable lines",
+                    "title": "Lines Covered"
+                },
+                "branches_total": {
+                    "anyOf": [
+                        {
+                            "type": "integer"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Total branches",
+                    "title": "Branches Total"
+                },
+                "branches_covered": {
+                    "anyOf": [
+                        {
+                            "type": "integer"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Covered branches",
+                    "title": "Branches Covered"
+                },
+                "functions_total": {
+                    "anyOf": [
+                        {
+                            "type": "integer"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Total functions",
+                    "title": "Functions Total"
+                },
+                "functions_covered": {
+                    "anyOf": [
+                        {
+                            "type": "integer"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Covered functions",
+                    "title": "Functions Covered"
+                },
+                "started_at": {
+                    "anyOf": [
+                        {
+                            "format": "date-time",
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Coverage collection start",
+                    "title": "Started At"
+                },
+                "finished_at": {
+                    "anyOf": [
+                        {
+                            "format": "date-time",
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Coverage collection end",
+                    "title": "Finished At"
+                },
+                "duration_sec": {
+                    "anyOf": [
+                        {
+                            "type": "number"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Duration in seconds",
+                    "title": "Duration Sec"
+                },
+                "created_at": {
+                    "anyOf": [
+                        {
+                            "format": "date-time",
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Record creation time",
+                    "title": "Created At"
+                }
+            },
+            "required": [
+                "build_id"
+            ],
+            "title": "CoverageReportRun",
+            "type": "object"
+        },
+        "CoverageRunStatus": {
+            "enum": [
+                "completed",
+                "partial",
+                "failed",
+                "infra_error",
+                "timeout",
+                "unknown"
+            ],
+            "title": "CoverageRunStatus",
+            "type": "string"
+        },
+        "FailureDetail": {
+            "additionalProperties": false,
+            "properties": {
+                "type": {
+                    "anyOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Failure/exception type",
+                    "title": "Type"
+                },
+                "message": {
+                    "anyOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Short failure message",
+                    "title": "Message"
+                },
+                "detail": {
+                    "anyOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Full failure detail/stack trace",
+                    "title": "Detail"
+                }
+            },
+            "title": "FailureDetail",
+            "type": "object"
+        },
+        "Report": {
+            "additionalProperties": false,
+            "properties": {
+                "id": {
+                    "description": "Unique report identifier",
+                    "format": "uuid",
+                    "title": "Id",
+                    "type": "string"
+                },
+                "build_id": {
+                    "description": "FK to build header",
+                    "format": "uuid",
+                    "title": "Build Id",
+                    "type": "string"
+                },
+                "report_type": {
+                    "$ref": "#/$defs/SourceType",
+                    "description": "Type of report (test, gcov, junit, other)"
+                },
+                "report_schema_id": {
+                    "anyOf": [
+                        {
+                            "format": "uuid",
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "FK to stored report schema definition",
+                    "title": "Report Schema Id"
+                },
+                "test_run_id": {
+                    "anyOf": [
+                        {
+                            "format": "uuid",
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "FK to test run if applicable",
+                    "title": "Test Run Id"
+                },
+                "coverage_run_id": {
+                    "anyOf": [
+                        {
+                            "format": "uuid",
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "FK to coverage run if applicable",
+                    "title": "Coverage Run Id"
+                },
+                "status": {
+                    "$ref": "#/$defs/ReportStatus",
+                    "default": "pending",
+                    "description": "Lifecycle status"
+                },
+                "started_at": {
+                    "anyOf": [
+                        {
+                            "format": "date-time",
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Processing start time",
+                    "title": "Started At"
+                },
+                "finished_at": {
+                    "anyOf": [
+                        {
+                            "format": "date-time",
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Processing end time",
+                    "title": "Finished At"
+                },
+                "duration_sec": {
+                    "anyOf": [
+                        {
+                            "type": "number"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Processing duration seconds",
+                    "title": "Duration Sec"
+                },
+                "summary_json": {
+                    "anyOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Optional summary blob (e.g., counts) for quick access without joins",
+                    "title": "Summary Json"
+                },
+                "created_at": {
+                    "anyOf": [
+                        {
+                            "format": "date-time",
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Record creation time",
+                    "title": "Created At"
+                }
+            },
+            "required": [
+                "build_id",
+                "report_type"
+            ],
+            "title": "Report",
+            "type": "object"
+        },
+        "ReportStatus": {
+            "enum": [
+                "pending",
+                "in_progress",
+                "completed",
+                "failed",
+                "partial"
+            ],
+            "title": "ReportStatus",
+            "type": "string"
+        },
+        "RunStatus": {
+            "enum": [
+                "completed",
+                "canceled",
+                "infra_error",
+                "collection_failed",
+                "timeout",
+                "unknown"
+            ],
+            "title": "RunStatus",
+            "type": "string"
+        },
+        "SourceType": {
+            "enum": [
+                "junit",
+                "gcov",
+                "test",
+                "other"
+            ],
+            "title": "SourceType",
+            "type": "string"
+        },
+        "TestReportCase": {
+            "additionalProperties": false,
+            "properties": {
+                "id": {
+                    "description": "Unique test case identifier",
+                    "format": "uuid",
+                    "title": "Id",
+                    "type": "string"
+                },
+                "test_suite_id": {
+                    "description": "FK to parent test suite",
+                    "format": "uuid",
+                    "title": "Test Suite Id",
+                    "type": "string"
+                },
+                "test_run_id": {
+                    "description": "FK to parent test run",
+                    "format": "uuid",
+                    "title": "Test Run Id",
+                    "type": "string"
+                },
+                "name": {
+                    "description": "Test case name",
+                    "title": "Name",
+                    "type": "string"
+                },
+                "class_name": {
+                    "anyOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Class/fixture name if applicable",
+                    "title": "Class Name"
+                },
+                "file_path": {
+                    "anyOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Source file path of the test",
+                    "title": "File Path"
+                },
+                "line": {
+                    "anyOf": [
+                        {
+                            "type": "integer"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Line number in source file",
+                    "title": "Line"
+                },
+                "status": {
+                    "$ref": "#/$defs/TestStatus",
+                    "description": "Outcome of the test case"
+                },
+                "duration_sec": {
+                    "anyOf": [
+                        {
+                            "type": "number"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Duration in seconds",
+                    "title": "Duration Sec"
+                },
+                "failure": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/FailureDetail"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Failure details if not passed"
+                },
+                "stdout": {
+                    "anyOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Captured stdout",
+                    "title": "Stdout"
+                },
+                "stderr": {
+                    "anyOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Captured stderr",
+                    "title": "Stderr"
+                },
+                "retries": {
+                    "default": 0,
+                    "description": "Number of retries attempted",
+                    "title": "Retries",
+                    "type": "integer"
+                },
+                "tags": {
+                    "description": "Free-form labels for the case",
+                    "items": {
+                        "type": "string"
+                    },
+                    "title": "Tags",
+                    "type": "array"
+                },
+                "properties": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    },
+                    "description": "Case-level metadata",
+                    "title": "Properties"
+                }
+            },
+            "required": [
+                "test_suite_id",
+                "test_run_id",
+                "name",
+                "status"
+            ],
+            "title": "TestReportCase",
+            "type": "object"
+        },
+        "TestReportRun": {
+            "additionalProperties": false,
+            "properties": {
+                "id": {
+                    "description": "Unique run identifier",
+                    "format": "uuid",
+                    "title": "Id",
+                    "type": "string"
+                },
+                "build_id": {
+                    "description": "FK to common build header",
+                    "format": "uuid",
+                    "title": "Build Id",
+                    "type": "string"
+                },
+                "report_id": {
+                    "anyOf": [
+                        {
+                            "format": "uuid",
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "FK to container report",
+                    "title": "Report Id"
+                },
+                "report_schema_id": {
+                    "anyOf": [
+                        {
+                            "format": "uuid",
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Optional FK to registered report schema",
+                    "title": "Report Schema Id"
+                },
+                "tool": {
+                    "default": "junit",
+                    "description": "Producer of the report (junit, pytest, mocha)",
+                    "title": "Tool",
+                    "type": "string"
+                },
+                "tool_version": {
+                    "anyOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Version of the test tool",
+                    "title": "Tool Version"
+                },
+                "source_type": {
+                    "$ref": "#/$defs/SourceType",
+                    "default": "junit",
+                    "description": "Normalized source type"
+                },
+                "source_uri": {
+                    "anyOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Where the raw report was fetched from",
+                    "title": "Source Uri"
+                },
+                "schema_version": {
+                    "anyOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Version of the ingested schema",
+                    "title": "Schema Version"
+                },
+                "test_type": {
+                    "anyOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Kind of test (use TestType values when possible; free-form allowed)",
+                    "title": "Test Type"
+                },
+                "run_status": {
+                    "$ref": "#/$defs/RunStatus",
+                    "default": "completed",
+                    "description": "Execution outcome of the test run"
+                },
+                "infra_failure_reason": {
+                    "anyOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Short reason when run_status indicates infra/collection issues",
+                    "title": "Infra Failure Reason"
+                },
+                "infra_failure_detail": {
+                    "anyOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Extended detail/log snippet for infra/collection failure",
+                    "title": "Infra Failure Detail"
+                },
+                "total": {
+                    "description": "Total test cases reported",
+                    "title": "Total",
+                    "type": "integer"
+                },
+                "passed": {
+                    "description": "Number of passed tests",
+                    "title": "Passed",
+                    "type": "integer"
+                },
+                "failed": {
+                    "description": "Number of failed tests",
+                    "title": "Failed",
+                    "type": "integer"
+                },
+                "skipped": {
+                    "description": "Number of skipped tests",
+                    "title": "Skipped",
+                    "type": "integer"
+                },
+                "errored": {
+                    "description": "Number of errored tests",
+                    "title": "Errored",
+                    "type": "integer"
+                },
+                "xfailed": {
+                    "default": 0,
+                    "description": "Expected failures",
+                    "title": "Xfailed",
+                    "type": "integer"
+                },
+                "xpassed": {
+                    "default": 0,
+                    "description": "Unexpected passes of expected-fail tests",
+                    "title": "Xpassed",
+                    "type": "integer"
+                },
+                "flaky": {
+                    "default": 0,
+                    "description": "Count of flaky detections (if provided)",
+                    "title": "Flaky",
+                    "type": "integer"
+                },
+                "duration_sec": {
+                    "anyOf": [
+                        {
+                            "type": "number"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Wall-clock duration in seconds",
+                    "title": "Duration Sec"
+                },
+                "started_at": {
+                    "anyOf": [
+                        {
+                            "format": "date-time",
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Run start timestamp",
+                    "title": "Started At"
+                },
+                "finished_at": {
+                    "anyOf": [
+                        {
+                            "format": "date-time",
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Run end timestamp",
+                    "title": "Finished At"
+                },
+                "properties": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    },
+                    "description": "Runner-provided metadata",
+                    "title": "Properties"
+                },
+                "created_at": {
+                    "anyOf": [
+                        {
+                            "format": "date-time",
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Record creation time",
+                    "title": "Created At"
+                }
+            },
+            "required": [
+                "build_id",
+                "total",
+                "passed",
+                "failed",
+                "skipped",
+                "errored"
+            ],
+            "title": "TestReportRun",
+            "type": "object"
+        },
+        "TestReportSuite": {
+            "additionalProperties": false,
+            "properties": {
+                "id": {
+                    "description": "Unique suite identifier",
+                    "format": "uuid",
+                    "title": "Id",
+                    "type": "string"
+                },
+                "test_run_id": {
+                    "description": "FK to parent test run",
+                    "format": "uuid",
+                    "title": "Test Run Id",
+                    "type": "string"
+                },
+                "name": {
+                    "description": "Suite name",
+                    "title": "Name",
+                    "type": "string"
+                },
+                "package": {
+                    "anyOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Language/package namespace",
+                    "title": "Package"
+                },
+                "file_path": {
+                    "anyOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Path to suite file if known",
+                    "title": "File Path"
+                },
+                "tests": {
+                    "description": "Total test cases in suite",
+                    "title": "Tests",
+                    "type": "integer"
+                },
+                "failures": {
+                    "description": "Failed cases in suite",
+                    "title": "Failures",
+                    "type": "integer"
+                },
+                "errors": {
+                    "description": "Errored cases in suite",
+                    "title": "Errors",
+                    "type": "integer"
+                },
+                "skipped": {
+                    "description": "Skipped cases in suite",
+                    "title": "Skipped",
+                    "type": "integer"
+                },
+                "xfailed": {
+                    "default": 0,
+                    "description": "Expected failures in suite",
+                    "title": "Xfailed",
+                    "type": "integer"
+                },
+                "xpassed": {
+                    "default": 0,
+                    "description": "Unexpected passes in suite",
+                    "title": "Xpassed",
+                    "type": "integer"
+                },
+                "flaky": {
+                    "default": 0,
+                    "description": "Flaky detections in suite",
+                    "title": "Flaky",
+                    "type": "integer"
+                },
+                "duration_sec": {
+                    "anyOf": [
+                        {
+                            "type": "number"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Suite duration in seconds",
+                    "title": "Duration Sec"
+                },
+                "properties": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    },
+                    "description": "Suite-level metadata",
+                    "title": "Properties"
+                },
+                "system_out": {
+                    "anyOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Suite stdout",
+                    "title": "System Out"
+                },
+                "system_err": {
+                    "anyOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "description": "Suite stderr",
+                    "title": "System Err"
+                }
+            },
+            "required": [
+                "test_run_id",
+                "name",
+                "tests",
+                "failures",
+                "errors",
+                "skipped"
+            ],
+            "title": "TestReportSuite",
+            "type": "object"
+        },
+        "TestStatus": {
+            "enum": [
+                "passed",
+                "failed",
+                "skipped",
+                "error",
+                "xfailed",
+                "xpassed",
+                "flaky"
+            ],
+            "title": "TestStatus",
+            "type": "string"
+        }
+    },
+    "additionalProperties": false,
+    "description": "Full report payload suitable for JSON export/import.\n\nContains the container report plus the associated test or coverage entities.\nOnly the relevant sections need to be populated depending on report_type.",
+    "properties": {
+        "report": {
+            "$ref": "#/$defs/Report"
+        },
+        "test_run": {
+            "anyOf": [
+                {
+                    "$ref": "#/$defs/TestReportRun"
+                },
+                {
+                    "type": "null"
+                }
+            ],
+            "default": null
+        },
+        "test_suites": {
+            "items": {
+                "$ref": "#/$defs/TestReportSuite"
+            },
+            "title": "Test Suites",
+            "type": "array"
+        },
+        "test_cases": {
+            "items": {
+                "$ref": "#/$defs/TestReportCase"
+            },
+            "title": "Test Cases",
+            "type": "array"
+        },
+        "coverage_run": {
+            "anyOf": [
+                {
+                    "$ref": "#/$defs/CoverageReportRun"
+                },
+                {
+                    "type": "null"
+                }
+            ],
+            "default": null
+        },
+        "coverage_files": {
+            "items": {
+                "$ref": "#/$defs/CoverageReportFile"
+            },
+            "title": "Coverage Files",
+            "type": "array"
+        },
+        "coverage_functions": {
+            "items": {
+                "$ref": "#/$defs/CoverageReportFunction"
+            },
+            "title": "Coverage Functions",
+            "type": "array"
+        },
+        "coverage_lines": {
+            "items": {
+                "$ref": "#/$defs/CoverageReportLine"
+            },
+            "title": "Coverage Lines",
+            "type": "array"
+        }
+    },
+    "required": [
+        "report"
+    ],
+    "title": "ReportPayload",
+    "type": "object"
+}

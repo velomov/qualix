@@ -1,7 +1,7 @@
 """Extension interface and registry (formerly plugins)."""
 
 from abc import ABC, abstractmethod
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Mapping, Optional
 
 from qualix.db.abstract import DatabaseConnection
 
@@ -9,9 +9,15 @@ from qualix.db.abstract import DatabaseConnection
 class Extension(ABC):
     """Base class for all extensions (backward compatible with plugins)."""
 
+    execute_on_run = False
+    # Report event type the runner stores this action's results as (e.g. "static_analysis");
+    # None keeps the legacy mapping by extension name (junit -> unit_test, gcov -> coverage).
+    report_type: Optional[str] = None
+
     def __init__(self, name: str, config: Dict[str, Any]) -> None:
         self.name = name
         self.config = config
+        self.extension_settings: Mapping[str, Any] = {}
         self.db_connection: Optional[DatabaseConnection] = None
 
     @property
@@ -98,6 +104,12 @@ class ExtensionRegistry:
             return None
         extension_class = self._extensions[extension_type]
         return extension_class(name, config)
+
+    def get_class(self, extension_type: str) -> Optional[type]:
+        """Handler class for ``extension`` or ``extension:action``, without instantiating it."""
+        if ":" in extension_type:
+            return self._actions.get(extension_type)
+        return self._extensions.get(extension_type)
 
     def list_extensions(self) -> List[str]:
         """List all registered extensions."""

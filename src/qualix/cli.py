@@ -12,14 +12,51 @@ from rich.console import Console
 from rich.table import Table
 from rich.progress import track
 
-from qualix.core.config import RepositoryConfig
-from qualix.core.runner import ActionRunner
+from qualix.core.config import DatabaseConfig, DatabaseType, RepositoryConfig
+from qualix.core.runner import ActionGroup, ActionRunner
 from qualix.db.manager import DatabaseContext, DatabaseManager
 from qualix.plugins.base import get_extension_registry, get_plugin_registry
-from qualix.utils.utils import load_config, save_config
+from qualix.utils.utils import load_repository_config, save_config
 
 app = typer.Typer(help="Qualix - Testing and Quality Management CLI Tool")
 console = Console()
+
+
+def _normalize_db_url(
+    db_type: DatabaseType,
+    raw_url: str,
+    user: Optional[str],
+    password: Optional[str],
+    db_name: Optional[str] = None
+) -> str:
+    """Best-effort builder for SQLAlchemy URLs when scheme is missing."""
+    if "://" in raw_url:
+        return raw_url
+
+    if db_type == DatabaseType.SQLITE:
+        # sqlite URLs should look like sqlite:///path.db or sqlite:///:memory:
+        return f"sqlite:///{raw_url}"
+
+    scheme_map = {
+        DatabaseType.POSTGRESQL: "postgresql",
+        DatabaseType.MYSQL: "mysql",
+        DatabaseType.MONGODB: "mongodb",
+    }
+    scheme = scheme_map.get(db_type, db_type.value)
+
+    creds = ""
+    if user:
+        creds = user
+        if password:
+            creds += f":{password}"
+        creds += "@"
+
+    host_part = raw_url
+    # Ensure a database name for common SQL backends if none provided
+    if db_type in (DatabaseType.POSTGRESQL, DatabaseType.MYSQL) and "/" not in raw_url:
+        host_part = f"{raw_url}/{db_name or 'postgres'}"
+
+    return f"{scheme}://{creds}{host_part}"
 
 
 def _register_builtin_extensions() -> None:
@@ -96,6 +133,14 @@ def run(
         False,
         "--dry-run",
         help="Show which actions would run without executing them"
+    ),
+    jobs: Optional[int] = typer.Option(
+        None,
+        "--jobs",
+        "-j",
+        min=1,
+        help="Subprojects to run at the same time (default: 'jobs' in the config, else 1). "
+        "Actions of one subproject always run in order."
     )
 ) -> None:
     """Run configured quality actions with optional filtering."""
@@ -108,10 +153,7 @@ def run(
             console.print(f"[red]Error: Configuration file not found: {config}[/red]")
             raise typer.Exit(code=1)
 
-        with open(config_path) as f:
-            config_data = json.load(f)
-
-        repo_config = RepositoryConfig(**config_data)
+        repo_config = load_repository_config(str(config_path))
         console.print(f"[green]Loaded configuration for repository: {repo_config.repository}[/green]")
 
         # Load requested extensions (pip-installable) before running actions
@@ -120,7 +162,7 @@ def run(
 
         # Check if using new subproject-based config
         if repo_config.subprojects:
-            _run_subproject_actions(repo_config, action, tag, output_dir, dry_run)
+            _run_subproject_actions(repo_config, action, tag, output_dir, dry_run, jobs)
         # Check if using new action-based config
         elif repo_config.actions:
             console.print("[blue]Using action-based configuration[/blue]")
@@ -129,6 +171,8 @@ def run(
             console.print("[yellow]Warning: No subprojects or actions configured. Using legacy plugin-based execution.[/yellow]")
             _run_legacy_plugins(repo_config, action, output_dir)
 
+    except typer.Exit:
+        raise
     except Exception as e:
         console.print(f"[red]Error: {str(e)}[/red]")
         raise typer.Exit(code=1)
@@ -139,7 +183,8 @@ def _run_subproject_actions(
     action_filter: Optional[List[str]],
     tag_filter: Optional[List[str]],
     output_dir: Optional[str],
-    dry_run: bool
+    dry_run: bool,
+    jobs: Optional[int] = None,
 ) -> None:
     """Run actions from subproject-based configuration."""
     console.print(f"[blue]Found {len(repo_config.subprojects)} subproject(s)[/blue]")
@@ -184,15 +229,22 @@ def _run_subproject_actions(
     
     # Execute actions
     with DatabaseContext(repo_config.database) as db:
-        runner = ActionRunner(db_connection=db)
+        runner = ActionRunner(
+            db_connection=db,
+            results_output_file=repo_config.results_output_file,
+        )
         
         console.print(f"\n[cyan]Executing {len(actions_to_run)} action(s)...[/cyan]\n")
-        results = []
-        
-        for act in actions_to_run:
-            subproject_name = action_to_subproject[act.name]
-            result = runner.run_action(act, repo_config.repository, subproject_name)
-            results.append(result)
+        selected = {id(a) for a in actions_to_run}
+        groups = [
+            ActionGroup(name, [a for a in sub.actions if id(a) in selected], sub.parallel)
+            for name, sub in repo_config.subprojects.items()
+        ]
+        results = runner.run_groups(
+            [g for g in groups if g.actions],
+            repo_config.repository,
+            jobs=jobs or repo_config.jobs,
+        )
         
         # Summary
         console.print("\n[green]Execution Summary:[/green]")
@@ -243,7 +295,10 @@ def _run_action_based(
     
     # Execute actions
     with DatabaseContext(repo_config.database) as db:
-        runner = ActionRunner(db_connection=db)
+        runner = ActionRunner(
+            db_connection=db,
+            results_output_file=repo_config.results_output_file,
+        )
         
         console.print(f"\n[cyan]Executing {len(actions_to_run)} action(s)...[/cyan]\n")
         results = []
@@ -346,10 +401,7 @@ def query(
             console.print(f"[red]Error: Configuration file not found: {config}[/red]")
             raise typer.Exit(code=1)
 
-        with open(config_path) as f:
-            config_data = json.load(f)
-
-        repo_config = RepositoryConfig(**config_data)
+        repo_config = load_repository_config(str(config_path))
 
         # Query database
         with DatabaseContext(repo_config.database) as db:
@@ -389,6 +441,142 @@ def query(
         raise typer.Exit(code=1)
 
 
+@app.command("test-db")
+def test_db(
+    config: Optional[str] = typer.Option(
+        None,
+        "--config",
+        "-c",
+        help="Optional path to qualix configuration file (overrides can be provided via flags/env vars)"
+    ),
+    db_type: Optional[str] = typer.Option(
+        None,
+        "--db-type",
+        help="Override database type (sqlite, postgresql, mysql, mongodb)",
+        envvar=["QUALIX_DB_TYPE"]
+    ),
+    db_url: Optional[str] = typer.Option(
+        None,
+        "--db-url",
+        help="Override database connection string/URL",
+        envvar=["QUALIX_DB_URL", "DATABASE_URL"]
+    ),
+    db_user: Optional[str] = typer.Option(
+        None,
+        "--db-user",
+        help="Override database username",
+        envvar=["QUALIX_DB_USER", "DB_USER"]
+    ),
+    db_password: Optional[str] = typer.Option(
+        None,
+        "--db-password",
+        help="Override database password",
+        envvar=["QUALIX_DB_PASSWORD", "DB_PASSWORD"]
+    ),
+    db_name: Optional[str] = typer.Option(
+        None,
+        "--db-name",
+        help="Database name to use when db-url omits it",
+        envvar=["QUALIX_DB_NAME", "DB_NAME"]
+    ),
+    db_timeout: Optional[int] = typer.Option(
+        None,
+        "--db-timeout",
+        help="Override database timeout (seconds)",
+        envvar=["QUALIX_DB_TIMEOUT"]
+    )
+) -> None:
+    """Test database connectivity using the provided configuration file."""
+    _register_builtin_extensions()
+
+    try:
+        base_db_config: Optional[DatabaseConfig] = None
+
+        if config:
+            config_path = Path(config)
+            if config_path.exists():
+                repo_config = load_repository_config(str(config_path))
+                base_db_config = repo_config.database
+            else:
+                console.print(f"[yellow]Config file not found at {config}; proceeding with CLI/env overrides only[/yellow]")
+
+        if base_db_config is None:
+            # Fall back to defaults (sqlite:///qualix.db) so override-only usage works
+            if not any([db_type, db_url, db_user, db_password, db_timeout]):
+                console.print("[red]No configuration found and no overrides provided. Supply --db-url/--db-type or a config file.[/red]")
+                raise typer.Exit(code=1)
+            base_db_config = DatabaseConfig()
+
+        db_updates = {}
+        if db_type:
+            try:
+                db_updates["type"] = DatabaseType(db_type.lower())
+            except ValueError:
+                console.print("[red]Invalid db type. Use one of: sqlite, postgresql, mysql, mongodb[/red]")
+                raise typer.Exit(code=1)
+        if db_url:
+            normalized = _normalize_db_url(
+                db_updates.get("type", base_db_config.type),
+                db_url,
+                db_user,
+                db_password,
+                db_name,
+            )
+            if "://" not in db_url:
+                console.print(f"[yellow]No scheme in db-url, using {normalized}[/yellow]")
+            db_updates["connection_string"] = normalized
+        if db_user is not None:
+            db_updates["username"] = db_user
+        if db_password is not None:
+            db_updates["password"] = db_password
+        if db_timeout is not None:
+            db_updates["timeout"] = db_timeout
+
+        db_config = base_db_config.copy(update=db_updates)
+
+        if db_config.type != DatabaseType.SQLITE and not db_config.connection_string:
+            console.print("[red]Database URL is required for non-sqlite databases. Provide --db-url or set it in config.[/red]")
+            raise typer.Exit(code=1)
+
+        console.print(f"[cyan]Testing {db_config.type} connection...[/cyan]")
+
+        with DatabaseContext(db_config) as db:
+            if db.is_connected():
+                console.print("[green]✓ Database connection successful[/green]")
+            else:
+                console.print("[red]✗ Database connection failed[/red]")
+                raise typer.Exit(code=1)
+
+    except Exception as e:
+        console.print(f"[red]Error testing database connection: {str(e)}[/red]")
+        raise typer.Exit(code=1)
+
+
+@app.command("import-reports")
+def import_reports(
+    source: str = typer.Option(..., "--from", help="Aggregated reports JSON file to import"),
+    target: str = typer.Option(
+        ..., "--to", help="Report database URL (${VAR} expanded), e.g. mysql+pymysql://…"
+    ),
+    project: str = typer.Option(..., "--project", "-p", help="Project name in the report file"),
+) -> None:
+    """Copy aggregated report events into a report database (idempotent; safe to re-run)."""
+    from qualix.reports.store import JsonReportStore, ReportStoreError, SqlReportStore, open_store
+
+    try:
+        events = JsonReportStore(source).load(project)
+        store = open_store(target)
+        if not isinstance(store, SqlReportStore):
+            raise ReportStoreError("--to must be a database URL")
+        inserted = store.append_many(events)
+    except ReportStoreError as exc:
+        console.print(f"[red]Import failed: {exc}[/red]")
+        raise typer.Exit(code=1)
+    console.print(
+        f"[green]Imported {inserted} new event(s); {len(events) - inserted} already present.[/green]"
+    )
+
+
 @app.command()
 def validate(
     config: str = typer.Option(
@@ -407,10 +595,7 @@ def validate(
             console.print(f"[red]Error: Configuration file not found: {config}[/red]")
             raise typer.Exit(code=1)
 
-        with open(config_path) as f:
-            config_data = json.load(f)
-
-        repo_config = RepositoryConfig(**config_data)
+        repo_config = load_repository_config(str(config_path))
         console.print("[green]✓ Configuration is valid[/green]")
         console.print(f"  Repository: {repo_config.repository}")
         console.print(f"  Database: {repo_config.database.type}")
@@ -431,7 +616,10 @@ def list_plugins() -> None:
     _register_builtin_extensions()
 
     # Try to load common extensions to populate the registry
-    common_extensions = ["qualix_junit", "qualix_gcov", "qualix_custom"]
+    common_extensions = [
+        "qualix_junit", "qualix_gcov", "qualix_custom", "qualix_confluence",
+        "qualix_cppcheck", "qualix_lizard",
+    ]
     _load_configured_extensions(common_extensions)
 
     registry = get_extension_registry()
@@ -471,6 +659,37 @@ def list_plugins() -> None:
                 action_table.add_row(action_key, action_key, "default")
 
         console.print(action_table)
+
+
+@app.command()
+def configure(
+    config: str = typer.Option(
+        "qualix.json",
+        "--config",
+        "-c",
+        help="Path to configuration file to create or edit"
+    )
+) -> None:
+    """Launch interactive GUI configuration editor."""
+    try:
+        from qualix.gui.config_editor import launch_config_editor
+        
+        console.print(f"[cyan]Launching configuration editor for: {config}[/cyan]")
+        
+        result = launch_config_editor(config)
+        
+        if result:
+            console.print(f"[green]Configuration saved to {config}[/green]")
+        else:
+            console.print("[yellow]Configuration editor closed without saving[/yellow]")
+            
+    except ImportError as e:
+        console.print("[red]GUI dependencies not installed![/red]")
+        console.print("[yellow]Install with: pip install qualix[gui][/yellow]")
+        raise typer.Exit(code=1)
+    except Exception as e:
+        console.print(f"[red]Error launching configuration editor: {str(e)}[/red]")
+        raise typer.Exit(code=1)
 
 
 @app.callback()

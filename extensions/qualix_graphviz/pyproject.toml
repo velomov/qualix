@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=61", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qualix-graphviz"
+version = "0.1.0"
+description = "Qualix extension loading DOT dependency graphs into the shared report_dependency_* tables"
+authors = [{name = "Qualix"}]
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = [
+  "qualix>=0.1.0",
+  "pydot>=1.4",
+]

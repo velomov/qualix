@@ -1,9 +1,9 @@
 """Configuration models for Qualix using Pydantic."""
 
 from enum import Enum
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Mapping, Optional, Union
 
-from pydantic import BaseModel, Field, validator
+from pydantic import BaseModel, Field, PrivateAttr, validator
 
 
 class DatabaseType(str, Enum):
@@ -113,6 +113,8 @@ CoveragePluginConfig = CoverageExtensionConfig
 class ActionConfig(BaseModel):
     """Configuration for a single action (test run, coverage, etc)."""
 
+    _extension_settings: Mapping[str, Any] = PrivateAttr(default_factory=dict)
+
     name: str = Field(
         description="Action name/identifier (e.g., 'unit-tests-module-a', 'integration-tests')"
     )
@@ -196,7 +198,7 @@ class ActionConfig(BaseModel):
     @validator("config", always=True)
     def build_config_from_legacy(cls, v, values):
         """Build config dict from legacy fields if needed."""
-        if v:  # If config is already provided, use it
+        if v is not None:
             return v
         
         # Build from legacy fields
@@ -232,6 +234,11 @@ class SubprojectConfig(BaseModel):
         default_factory=dict,
         description="Additional metadata for this subproject"
     )
+    parallel: bool = Field(
+        default=True,
+        description="May run at the same time as other subprojects (qualix run --jobs N). "
+        "Set to false for subprojects that need the others to finish first, e.g. publishing."
+    )
 
     @validator("name")
     def validate_name(cls, v):
@@ -255,6 +262,10 @@ class RepositoryConfig(BaseModel):
         default="1.0",
         description="Configuration version"
     )
+    extension_config_file: Optional[str] = Field(
+        default=None,
+        description="Trusted Python extension configuration, relative to the JSON file"
+    )
     database: DatabaseConfig = Field(
         default_factory=DatabaseConfig,
         description="Database configuration"
@@ -263,6 +274,19 @@ class RepositoryConfig(BaseModel):
     extensions: List[str] = Field(
         default_factory=list,
         description="List of extension module names to load (e.g., ['junit', 'gcov'])"
+    )
+    results_output_file: Optional[str] = Field(
+        default=None,
+        description="Default path to write parsed results JSON for all actions"
+    )
+    results_json: Optional[str] = Field(
+        default=None,
+        description="[DEPRECATED] Legacy alias for results_output_file"
+    )
+    jobs: int = Field(
+        default=1,
+        ge=1,
+        description="Subprojects run at the same time by 'qualix run' (overridden by --jobs)"
     )
     # Legacy fields for backward compatibility
     plugins: List[Union[PluginConfig, JunitPluginConfig, CoveragePluginConfig]] = Field(
@@ -293,6 +317,13 @@ class RepositoryConfig(BaseModel):
         if not v or len(v) < 1:
             raise ValueError("Repository name cannot be empty")
         return v
+
+    @validator("results_output_file", always=True)
+    def coalesce_results_file(cls, v, values):
+        """Honor legacy header-level alias results_json."""
+        if v:
+            return v
+        return values.get("results_json")
 
     @validator("subprojects", always=True)
     def ensure_subproject_names_match_keys(cls, v):

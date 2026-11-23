@@ -3,7 +3,7 @@
 import uuid
 from typing import Any, Dict, List, Optional
 
-from sqlalchemy import create_engine, inspect, MetaData, Table, Column, String, JSON
+from sqlalchemy import create_engine, inspect, MetaData, Table, Column, String, JSON, text
 from sqlalchemy.orm import sessionmaker, Session
 
 from qualix.db.abstract import DatabaseConnection
@@ -29,9 +29,11 @@ class SQLDatabaseConnection(DatabaseConnection):
     def connect(self) -> None:
         """Establish database connection."""
         if self.engine is None:
+            # Use driver-appropriate timeout key: sqlite uses "timeout"; others use "connect_timeout"
+            connect_key = "timeout" if self.connection_string.startswith("sqlite") else "connect_timeout"
             self.engine = create_engine(
                 self.connection_string,
-                connect_args={"timeout": self.timeout}
+                connect_args={connect_key: self.timeout}
             )
             self.session_maker = sessionmaker(bind=self.engine)
             self._session = self.session_maker()
@@ -52,7 +54,7 @@ class SQLDatabaseConnection(DatabaseConnection):
         if self.engine is None or self._session is None:
             return False
         try:
-            self._session.execute("SELECT 1")
+            self._session.execute(text("SELECT 1"))
             return True
         except Exception:
             return False

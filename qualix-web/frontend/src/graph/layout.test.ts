@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import ELK from "elkjs/lib/elk.bundled.js";
+import ELK from "elkjs/lib/elk.bundled";
 import type { GraphDocument } from "../api/types";
 import demo from "./__fixtures__/demo-graph.json";
 import { buildView, fromGraphDocument, groupId } from "./model";

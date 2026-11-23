@@ -132,7 +132,7 @@ export function getElk(): Promise<ELK> {
           // fall through to the bundled (main thread) version
         }
       }
-      const { default: ElkBundled } = await import("elkjs/lib/elk.bundled.js");
+      const { default: ElkBundled } = await import("elkjs/lib/elk.bundled");
       return new ElkBundled();
     })();
   }

@@ -1,0 +1,771 @@
+{
+  "protocol_version": 1,
+  "kind": "plugins",
+  "plugins": [
+    {
+      "name": "qualix.std",
+      "version": "1.0",
+      "api_version": 1
+    },
+    {
+      "name": "confluence",
+      "version": "0.3.0",
+      "api_version": 1
+    },
+    {
+      "name": "cppcheck",
+      "version": "0.2.0",
+      "api_version": 1
+    },
+    {
+      "name": "gcc",
+      "version": "0.2.0",
+      "api_version": 1
+    },
+    {
+      "name": "gcov",
+      "version": "0.4.0",
+      "api_version": 1
+    },
+    {
+      "name": "graphviz",
+      "version": "0.2.0",
+      "api_version": 1
+    },
+    {
+      "name": "junit",
+      "version": "0.4.0",
+      "api_version": 1
+    },
+    {
+      "name": "lizard",
+      "version": "0.3.0",
+      "api_version": 1
+    }
+  ],
+  "parsers": [
+    {
+      "name": "cppcheck",
+      "kind": "parser",
+      "title": "cppcheck",
+      "description": "cppcheck --xml --xml-version=2 reports",
+      "category": "analysis",
+      "icon": "bug",
+      "docs_url": "https://cppcheck.sourceforge.io/manual.html",
+      "examples": [
+        {
+          "with": "cppcheck",
+          "files": "${out}/cppcheck.xml",
+          "exclude_rules": [
+            "missingIncludeSystem"
+          ]
+        }
+      ],
+      "options_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "source_root": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Stored paths are relative to it (default: the git work tree)",
+            "format": "path",
+            "title": "Source Root",
+            "x-ui-advanced": true,
+            "x-ui-group": "Paths"
+          },
+          "exclude_rules": {
+            "description": "Rule ids to drop",
+            "items": {
+              "type": "string"
+            },
+            "title": "Exclude Rules",
+            "type": "array",
+            "x-ui-widget": "tags"
+          }
+        },
+        "title": "FindingsOptions",
+        "type": "object"
+      },
+      "report_type": "static_analysis",
+      "default_files": [
+        "cppcheck.xml"
+      ],
+      "files_required": true
+    },
+    {
+      "name": "gcc",
+      "kind": "parser",
+      "title": "GCC diagnostics",
+      "description": "GCC -fdiagnostics-format=json diagnostics",
+      "category": "build",
+      "icon": "hammer",
+      "docs_url": "",
+      "examples": [
+        {
+          "with": "gcc",
+          "files": "build/**/*.diag.json"
+        }
+      ],
+      "options_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "source_root": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Stored paths are relative to it (default: the git work tree)",
+            "format": "path",
+            "title": "Source Root",
+            "x-ui-advanced": true,
+            "x-ui-group": "Paths"
+          },
+          "path_map": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "{old_prefix: new_prefix} applied to paths, e.g. a Yocto WORKDIR -> the repository (longest prefix wins)",
+            "title": "Path Map",
+            "type": "object",
+            "x-ui-group": "Paths",
+            "x-ui-widget": "keyvalue"
+          },
+          "exclude_rules": {
+            "description": "Warning options to drop",
+            "items": {
+              "type": "string"
+            },
+            "title": "Exclude Rules",
+            "type": "array",
+            "x-ui-widget": "tags"
+          },
+          "target_pattern": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "CMakeFiles/([^/]+)\\.dir/",
+            "description": "Regex on each file's path; group 1 is the build target (empty: none)",
+            "format": "regex",
+            "title": "Target Pattern",
+            "x-ui-advanced": true
+          },
+          "tool_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "GCC version (not in its JSON)",
+            "title": "Tool Version",
+            "x-ui-advanced": true
+          }
+        },
+        "title": "GccOptions",
+        "type": "object"
+      },
+      "report_type": "build_diagnostics",
+      "default_files": [
+        "**/*.diag.json"
+      ],
+      "files_required": false
+    },
+    {
+      "name": "gcov",
+      "kind": "parser",
+      "title": "gcovr coverage",
+      "description": "gcovr JSON coverage (lines, branches, functions per file)",
+      "category": "coverage",
+      "icon": "chart-pie",
+      "docs_url": "",
+      "examples": [
+        {
+          "with": "gcov",
+          "files": "build/coverage/coverage.json",
+          "coverage_root": "."
+        }
+      ],
+      "options_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "coverage_root": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "gcovr --root used to produce the report (default: the task's cwd); file paths in the report are relative to it",
+            "format": "path",
+            "title": "Coverage Root",
+            "x-ui-group": "Paths"
+          },
+          "source_root": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Stored paths are relative to it (default: the git work tree)",
+            "format": "path",
+            "title": "Source Root",
+            "x-ui-advanced": true,
+            "x-ui-group": "Paths"
+          }
+        },
+        "title": "GcovOptions",
+        "type": "object"
+      },
+      "report_type": "coverage",
+      "default_files": [
+        "coverage.json"
+      ],
+      "files_required": true
+    },
+    {
+      "name": "graphviz",
+      "kind": "parser",
+      "title": "Dependency graph (DOT)",
+      "description": "DOT dependency graphs (cmake --graphviz, ...)",
+      "category": "build",
+      "icon": "hierarchy",
+      "docs_url": "",
+      "examples": [
+        {
+          "with": "graphviz",
+          "files": "build/deps.dot"
+        }
+      ],
+      "options_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "tool": {
+            "default": "cmake-graphviz",
+            "description": "Producer name stored in the tables",
+            "title": "Tool",
+            "type": "string"
+          },
+          "node_kinds": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "{shape: kind}; default: cmake --graphviz shapes (egg = executable, ...)",
+            "title": "Node Kinds",
+            "x-ui-advanced": true,
+            "x-ui-widget": "keyvalue"
+          },
+          "edge_scopes": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "{style: scope}; default: cmake --graphviz (dotted = private, dashed = interface)",
+            "title": "Edge Scopes",
+            "x-ui-advanced": true,
+            "x-ui-widget": "keyvalue"
+          }
+        },
+        "title": "GraphvizOptions",
+        "type": "object"
+      },
+      "report_type": "dependencies",
+      "default_files": [
+        "*.dot"
+      ],
+      "files_required": true
+    },
+    {
+      "name": "junit",
+      "kind": "parser",
+      "title": "JUnit / xUnit tests",
+      "description": "JUnit/xUnit XML test results (any test runner)",
+      "category": "test",
+      "icon": "test-pipe",
+      "docs_url": "",
+      "examples": [
+        {
+          "with": "junit",
+          "files": "${out}/junit.xml"
+        }
+      ],
+      "options_schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "title": "JunitOptions",
+        "type": "object"
+      },
+      "report_type": "unit_test",
+      "default_files": [
+        "**/*junit*.xml",
+        "**/TEST-*.xml"
+      ],
+      "files_required": true
+    },
+    {
+      "name": "lizard",
+      "kind": "parser",
+      "title": "lizard complexity",
+      "description": "lizard metrics written by 'python -m qualix_lizard'",
+      "category": "analysis",
+      "icon": "chart-dots",
+      "docs_url": "https://github.com/terryyin/lizard",
+      "examples": [
+        {
+          "with": "lizard",
+          "files": "${out}/lizard.json",
+          "thresholds": {
+            "cyclomatic_complexity": 15
+          }
+        }
+      ],
+      "options_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "source_root": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Stored paths are relative to it (default: the git work tree)",
+            "format": "path",
+            "title": "Source Root",
+            "x-ui-advanced": true,
+            "x-ui-group": "Paths"
+          },
+          "thresholds": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "Functions above any limit are flagged over_threshold (cyclomatic_complexity, nloc, token_count, parameter_count)",
+            "title": "Thresholds",
+            "type": "object",
+            "x-ui-widget": "keyvalue"
+          }
+        },
+        "title": "MetricsOptions",
+        "type": "object"
+      },
+      "report_type": "complexity",
+      "default_files": [
+        "lizard-metrics.json"
+      ],
+      "files_required": true
+    }
+  ],
+  "sinks": [
+    {
+      "name": "confluence",
+      "kind": "sink",
+      "title": "Confluence dashboard",
+      "description": "Confluence dashboard and component history pages",
+      "category": "publish",
+      "icon": "brand-confluence",
+      "docs_url": "",
+      "examples": [
+        {
+          "use": "confluence",
+          "when": "manual",
+          "server_url": "https://example.atlassian.net/wiki",
+          "space_key": "QA",
+          "parent_page_id": "123456"
+        }
+      ],
+      "options_schema": {
+        "additionalProperties": false,
+        "description": "Sink form: the project, report source and raw reports default to the run's.",
+        "properties": {
+          "report_file": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Aggregated reports JSON file",
+            "format": "path",
+            "title": "Report File",
+            "x-ui-advanced": true,
+            "x-ui-group": "Source"
+          },
+          "report_store_url": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "SQLAlchemy URL of the report database (${VAR} expanded); replaces report_file",
+            "title": "Report Store Url",
+            "x-ui-advanced": true,
+            "x-ui-group": "Source"
+          },
+          "raw_reports_directory": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Base directory of raw report snapshots (default: the report file's directory)",
+            "format": "path",
+            "title": "Raw Reports Directory",
+            "x-ui-advanced": true,
+            "x-ui-group": "Source"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Project",
+            "x-ui-advanced": true,
+            "x-ui-group": "Source"
+          },
+          "server_url": {
+            "description": "HTTPS Confluence base URL, including /wiki",
+            "format": "uri",
+            "title": "Server Url",
+            "type": "string",
+            "x-ui-group": "Connection",
+            "x-ui-order": 1,
+            "x-ui-placeholder": "https://example.atlassian.net/wiki"
+          },
+          "space_key": {
+            "minLength": 1,
+            "title": "Space Key",
+            "type": "string",
+            "x-ui-group": "Connection",
+            "x-ui-order": 2
+          },
+          "parent_page_id": {
+            "pattern": "^[0-9]+$",
+            "title": "Parent Page Id",
+            "type": "string",
+            "x-ui-group": "Connection",
+            "x-ui-order": 3
+          },
+          "page_title": {
+            "default": "Qualix test dashboard",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Page Title",
+            "type": "string",
+            "x-ui-group": "Pages"
+          },
+          "components": {
+            "description": "Include components with no reports as NOT RUN",
+            "items": {
+              "type": "string"
+            },
+            "title": "Components",
+            "type": "array",
+            "x-ui-group": "Pages",
+            "x-ui-options-from": "components",
+            "x-ui-widget": "tags"
+          },
+          "user_env": {
+            "default": "CONFLUENCE_USER",
+            "minLength": 1,
+            "title": "User Env",
+            "type": "string",
+            "x-ui-advanced": true,
+            "x-ui-group": "Behaviour"
+          },
+          "token_env": {
+            "default": "CONFLUENCE_API_TOKEN",
+            "minLength": 1,
+            "title": "Token Env",
+            "type": "string",
+            "x-ui-advanced": true,
+            "x-ui-group": "Behaviour"
+          },
+          "server_user": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Account e-mail (default: $CONFLUENCE_USER)",
+            "title": "Server User",
+            "x-ui-group": "Connection",
+            "x-ui-order": 4
+          },
+          "api_token": {
+            "anyOf": [
+              {
+                "format": "password",
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Use ${env:CONFLUENCE_API_TOKEN}; never stored in clear",
+            "title": "Api Token",
+            "x-ui-group": "Connection",
+            "x-ui-order": 5
+          },
+          "ca_bundle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional trusted CA bundle path",
+            "format": "path",
+            "title": "Ca Bundle",
+            "x-ui-advanced": true,
+            "x-ui-group": "Behaviour"
+          },
+          "timeout": {
+            "default": 60,
+            "description": "Timeout in seconds for each HTTP request",
+            "minimum": 1,
+            "title": "Timeout",
+            "type": "integer",
+            "x-ui-advanced": true,
+            "x-ui-group": "Behaviour"
+          },
+          "preview": {
+            "default": false,
+            "description": "Write storage XML without network access",
+            "title": "Preview",
+            "type": "boolean",
+            "x-ui-group": "Behaviour"
+          },
+          "full_width": {
+            "default": true,
+            "description": "Use full-width Confluence pages",
+            "title": "Full Width",
+            "type": "boolean",
+            "x-ui-group": "Pages"
+          },
+          "upload_raw_reports": {
+            "default": true,
+            "description": "Attach archived raw reports inside a collapsed section",
+            "title": "Upload Raw Reports",
+            "type": "boolean",
+            "x-ui-group": "Pages"
+          },
+          "output_directory": {
+            "default": "confluence-report",
+            "format": "path",
+            "minLength": 1,
+            "title": "Output Directory",
+            "type": "string",
+            "x-ui-advanced": true,
+            "x-ui-group": "Behaviour"
+          }
+        },
+        "required": [
+          "server_url",
+          "space_key",
+          "parent_page_id"
+        ],
+        "title": "ConfluenceSinkOptions",
+        "type": "object"
+      }
+    },
+    {
+      "name": "records",
+      "kind": "sink",
+      "title": "Parsed records",
+      "description": "Full parsed records as JSON Lines",
+      "category": "publish",
+      "icon": "file-text",
+      "docs_url": "",
+      "examples": [
+        {
+          "use": "records",
+          "path": ".qualix/records.jsonl"
+        }
+      ],
+      "options_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "description": "JSON Lines file receiving every parsed record",
+            "format": "path",
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "title": "RecordsOptions",
+        "type": "object"
+      }
+    },
+    {
+      "name": "store",
+      "kind": "sink",
+      "title": "Report history",
+      "description": "Report history: JSON file or SQL database (SQLite, PostgreSQL, MariaDB...)",
+      "category": "publish",
+      "icon": "database",
+      "docs_url": "",
+      "examples": [
+        {
+          "use": "store",
+          "target": ".qualix/history.json"
+        },
+        {
+          "use": "store",
+          "target": "${env:QUALIX_REPORT_DB}"
+        }
+      ],
+      "options_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "target": {
+            "description": "JSON file path (relative to the config file) or SQLAlchemy URL, e.g. 'reports/events.json' or '${env:QUALIX_REPORT_DB}'",
+            "title": "Target",
+            "type": "string",
+            "x-ui-placeholder": ".qualix/history.json"
+          }
+        },
+        "required": [
+          "target"
+        ],
+        "title": "StoreOptions",
+        "type": "object"
+      }
+    },
+    {
+      "name": "summary",
+      "kind": "sink",
+      "title": "Run summary",
+      "description": "Outcome of every task of the run as JSON",
+      "category": "publish",
+      "icon": "list-check",
+      "docs_url": "",
+      "examples": [
+        {
+          "use": "summary",
+          "path": ".qualix/summary.json"
+        }
+      ],
+      "options_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "description": "JSON file with the outcome of every task of the last run",
+            "format": "path",
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "title": "SummaryOptions",
+        "type": "object"
+      }
+    }
+  ],
+  "report_types": [
+    {
+      "name": "build_diagnostics",
+      "description": ""
+    },
+    {
+      "name": "complexity",
+      "description": ""
+    },
+    {
+      "name": "coverage",
+      "description": "Line/branch/function coverage"
+    },
+    {
+      "name": "dependencies",
+      "description": ""
+    },
+    {
+      "name": "static_analysis",
+      "description": ""
+    },
+    {
+      "name": "unit_test",
+      "description": "Test cases and their status"
+    }
+  ],
+  "templates": {},
+  "load_errors": []
+}

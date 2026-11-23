@@ -139,3 +139,25 @@ def test_event_schema_documents_the_envelope():
                   "tool", "schema_version", "data"):
         assert field in schema["required"]
     assert {"task", "run_id", "git", "raw_reports", "metrics"} <= set(schema["properties"])
+
+
+def test_configuration_schema_validates_real_files_and_catches_typos():
+    jsonschema = pytest.importorskip("jsonschema")
+    import yaml
+
+    app = load_plugins([str(DATA / "plugins" / "counting.py")], autoload=False)
+    validator = jsonschema.Draft202012Validator(build_schema(app))
+    jsonschema.Draft202012Validator.check_schema(validator.schema)
+    config = yaml.safe_load("""
+project: p
+defaults: {timeout: 5m}
+templates:
+  t:
+    tasks:
+      test: {run: make test, parse: {with: count, files: out.txt, required: false, word: ok}}
+components:
+  a: {use: t, tasks: {test: {timeout: 1h}, lint: null}}
+""")
+    assert list(validator.iter_errors(config)) == []
+    config["templates"]["t"]["tasks"]["test"]["parse"]["wrod"] = "ok"
+    assert list(validator.iter_errors(config))

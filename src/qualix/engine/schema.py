@@ -10,7 +10,7 @@ import copy
 from typing import Any, Dict, List
 
 from qualix.api import AnyOptions, QualixApp
-from qualix.engine.config import ProjectSpec
+from qualix.engine.config import ProjectSpec, TaskSpec
 
 
 def _options_schema(model, defs: Dict[str, Any]) -> Dict[str, Any]:
@@ -36,7 +36,13 @@ def _variant(base: Dict[str, Any], key: str, name: str, options: Dict[str, Any])
 def build_schema(app: QualixApp) -> Dict[str, Any]:
     schema = ProjectSpec.model_json_schema(by_alias=True)
     defs = schema.setdefault("$defs", {})
-    task_entry = {"anyOf": [{"$ref": "#/$defs/TaskSpec"}, {"type": "boolean"}]}
+    # Tasks are typed loosely in the model (templates merge partial tasks), so their schema is
+    # added explicitly; it brings ParseSpec, which the per-parser variants below extend.
+    task_schema = TaskSpec.model_json_schema(by_alias=True, ref_template="#/$defs/{model}")
+    defs.update(task_schema.pop("$defs", {}))
+    defs["TaskSpec"] = task_schema
+    task_entry = {"anyOf": [{"$ref": "#/$defs/TaskSpec"}, {"type": "boolean"},
+                            {"type": "null"}]}
     for owner in (schema, defs.get("ComponentSpec", {}), defs.get("TemplateSpec", {})):
         if "tasks" in owner.get("properties", {}):
             owner["properties"]["tasks"] = {"type": "object", "additionalProperties": task_entry}

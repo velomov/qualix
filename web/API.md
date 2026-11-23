@@ -124,6 +124,7 @@ when `running`; **grey** when `queued`, `skipped`, `cancelled` or never run. Sho
   "counts": {"success": 1}, "exit_code": null}]
 ```
 `status`: `queued` | `running` | `success` | `failed` | `error` | `cancelled`.
+Run ids are `YYYYMMDD-HHMMSS-xxxxxx` in UTC (CLI and server alike), so they sort by start time.
 `source`: `web` (started here) or `cli` (found in the run manifests, e.g. a terminal run).
 
 `POST /api/v1/runs` (operator) — run request:

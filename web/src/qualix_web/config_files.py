@@ -160,7 +160,7 @@ def set_node(content: str, fmt: str, node_path: Sequence[Any], value: Any) -> st
         _apply(document, node_path, value)
         stream = io.StringIO()
         yaml.dump(document, stream)
-        return stream.getvalue()
+        return keep_layout(content, stream.getvalue())
     if fmt == "toml":
         import tomlkit
 
@@ -170,6 +170,29 @@ def set_node(content: str, fmt: str, node_path: Sequence[Any], value: Any) -> st
     document = json.loads(content) if content.strip() else {}
     _apply(document, node_path, value)
     return json.dumps(document, indent=2, ensure_ascii=False) + "\n"
+
+
+def keep_layout(original: str, rendered: str) -> str:
+    """``rendered`` with every line whose content did not change taken back from ``original``,
+    so alignment and spacing the YAML library normalizes (``net:     {use: x}``) survive an
+    edit elsewhere in the file."""
+    import difflib
+    import re
+
+    def key(line: str) -> str:
+        indent = len(line) - len(line.lstrip(" "))
+        return " " * indent + re.sub(r"\s+", " ", line.strip())
+
+    before, after = original.splitlines(keepends=True), rendered.splitlines(keepends=True)
+    matcher = difflib.SequenceMatcher(a=[key(l) for l in before], b=[key(l) for l in after],
+                                      autojunk=False)
+    result: List[str] = []
+    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        result.extend(before[i1:i2] if tag == "equal" else after[j1:j2])
+    text = "".join(result)
+    if rendered.endswith("\n") and not text.endswith("\n"):
+        text += "\n"
+    return text
 
 
 def _apply(document: Any, node_path: Sequence[Any], value: Any) -> None:

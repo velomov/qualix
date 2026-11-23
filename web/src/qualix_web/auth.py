@@ -185,6 +185,9 @@ class Authenticator:
                 raise HTTPException(429, "Too many login attempts; wait a minute")
             recent.append(time.time())
             self._attempts[client] = recent
+        if not self.users.list():
+            raise HTTPException(401, "No users yet: create one on the server with "
+                                     "'qualix-web user add NAME --role admin'")
         user = self.users.authenticate(name, password)
         if user is None:
             raise HTTPException(401, "Wrong user name or password")

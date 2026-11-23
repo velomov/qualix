@@ -33,14 +33,39 @@ def serve(args: argparse.Namespace) -> None:
     from qualix_web.app import create_app
 
     settings = _settings(args)
-    if settings.auth == "local" and not settings.users_file.is_file():
-        sys.exit(f"qualix-web: no users yet. Create one with:\n  qualix-web user add NAME "
-                 f"--role admin --config {settings.config}")
+    if settings.auth == "local":
+        _bootstrap_admin(settings)
     print(f"qualix-web {__version__}: {settings.config} on http://{settings.host}:"
           f"{settings.port} (auth: {settings.auth})", file=sys.stderr)
     uvicorn.run(create_app(settings), host=settings.host, port=settings.port,
                 proxy_headers=settings.auth == "proxy",
                 forwarded_allow_ips=",".join(settings.trusted), log_level="info")
+
+
+def _bootstrap_admin(settings) -> None:
+    """First start: create an admin from QUALIX_WEB_ADMIN_PASSWORD (or ..._FILE, e.g. a Docker
+    secret) when there is no user yet; otherwise explain how to create one. Never overwrites."""
+    from qualix_web.auth import UserStore
+
+    store = UserStore(settings.users_file)
+    if store.list():
+        return
+    password = os.environ.get("QUALIX_WEB_ADMIN_PASSWORD")
+    secret_file = os.environ.get("QUALIX_WEB_ADMIN_PASSWORD_FILE")
+    if not password and secret_file and Path(secret_file).is_file():
+        password = Path(secret_file).read_text(encoding="utf-8").strip()
+    name = os.environ.get("QUALIX_WEB_ADMIN_USER", "admin")
+    if password:
+        try:
+            store.set(name, password, "admin")
+        except ValueError as exc:
+            sys.exit(f"qualix-web: cannot create the first admin: {exc}")
+        print(f"qualix-web: created the first admin '{name}'", file=sys.stderr)
+        return
+    print("qualix-web: no users yet, nobody can log in. Create one with:\n"
+          "  qualix-web user add NAME --role admin   (in a container: docker compose exec "
+          "qualix-web qualix-web user add NAME --role admin)\n"
+          "or start with QUALIX_WEB_ADMIN_PASSWORD set.", file=sys.stderr)
 
 
 def user(args: argparse.Namespace) -> None:

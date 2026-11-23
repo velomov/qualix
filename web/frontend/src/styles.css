@@ -1,0 +1,87 @@
+:root {
+  --qx-canvas: #f6f7f9;
+  --qx-group-bg: rgba(255, 255, 255, 0.55);
+  --qx-edge: #868e96;
+  --qx-log-bg: #f8f9fa;
+  --qx-log-fg: #212529;
+}
+
+[data-mantine-color-scheme="dark"] {
+  --qx-canvas: #17191c;
+  --qx-group-bg: rgba(37, 38, 43, 0.55);
+  --qx-edge: #6c737a;
+  --qx-log-bg: #101113;
+  --qx-log-fg: #dee2e6;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+}
+
+:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 2px;
+}
+
+/* ANSI colours of logs (anser classes), readable on both themes */
+.ansi-black-fg { color: #495057; }
+.ansi-red-fg { color: #e03131; }
+.ansi-green-fg { color: #2f9e44; }
+.ansi-yellow-fg { color: #e67700; }
+.ansi-blue-fg { color: #1971c2; }
+.ansi-magenta-fg { color: #ae3ec9; }
+.ansi-cyan-fg { color: #0c8599; }
+.ansi-white-fg { color: #868e96; }
+.ansi-bright-black-fg { color: #868e96; }
+.ansi-bright-red-fg { color: #fa5252; }
+.ansi-bright-green-fg { color: #40c057; }
+.ansi-bright-yellow-fg { color: #f59f00; }
+.ansi-bright-blue-fg { color: #339af0; }
+.ansi-bright-magenta-fg { color: #cc5de8; }
+.ansi-bright-cyan-fg { color: #22b8cf; }
+.ansi-bright-white-fg { color: #adb5bd; }
+.ansi-black-bg { background: #495057; }
+.ansi-red-bg { background: rgba(224, 49, 49, 0.25); }
+.ansi-green-bg { background: rgba(47, 158, 68, 0.25); }
+.ansi-yellow-bg { background: rgba(245, 159, 0, 0.25); }
+.ansi-blue-bg { background: rgba(25, 113, 194, 0.25); }
+.ansi-magenta-bg { background: rgba(174, 62, 201, 0.25); }
+.ansi-cyan-bg { background: rgba(12, 133, 153, 0.25); }
+.ansi-white-bg { background: rgba(134, 142, 150, 0.25); }
+.ansi-bold { font-weight: 700; }
+.ansi-dim { opacity: 0.7; }
+.ansi-italic { font-style: italic; }
+.ansi-underline { text-decoration: underline; }
+.ansi-strikethrough { text-decoration: line-through; }
+
+[data-mantine-color-scheme="dark"] .ansi-black-fg { color: #adb5bd; }
+[data-mantine-color-scheme="dark"] .ansi-white-fg { color: #e9ecef; }
+[data-mantine-color-scheme="dark"] .ansi-red-fg { color: #ff6b6b; }
+[data-mantine-color-scheme="dark"] .ansi-green-fg { color: #51cf66; }
+[data-mantine-color-scheme="dark"] .ansi-yellow-fg { color: #fcc419; }
+[data-mantine-color-scheme="dark"] .ansi-blue-fg { color: #4dabf7; }
+
+mark.qx-log-match {
+  background: var(--mantine-color-yellow-3);
+  color: inherit;
+  border-radius: 2px;
+}
+
+mark.qx-log-match.qx-current {
+  background: var(--mantine-color-orange-5);
+}
+
+.cm-editor {
+  height: 100%;
+  font-size: 13px;
+}
+
+.cm-qx-flash {
+  background: rgba(250, 176, 5, 0.35);
+}

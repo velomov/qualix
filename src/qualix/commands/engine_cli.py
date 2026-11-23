@@ -166,9 +166,9 @@ def run_command(config: Optional[str], selectors: Sequence[str], tags: Sequence[
 
 def _new_run_id() -> str:
     import uuid
-    from datetime import datetime
+    from datetime import datetime, timezone
 
-    return datetime.now().strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6]
+    return datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6]
 
 
 def _run(config, selectors, tags, profiles, jobs, deps, dry_run, fail_fast, sinks, no_sinks,

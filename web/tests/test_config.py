@@ -106,3 +106,12 @@ def test_files_listing_is_confined(client, project):
     assert "qualix.yaml" in names
     assert client.get("/api/v1/files", params={"path": "../"}).status_code == 403
     assert client.get("/api/v1/files", params={"path": "qualix.yaml"}).status_code == 404
+
+
+def test_patch_changes_only_the_edited_line():
+    original = ("# components\ncomponents:\n  net:       {use: c-lib}   # aligned\n"
+                "  storage:   {use: c-lib, vars: {failing_tests: 2}}\n")
+    updated = set_node(original, "yaml", ["components", "storage", "vars", "failing_tests"], 0)
+    before, after = original.splitlines(), updated.splitlines()
+    assert [b for b, a in zip(before, after) if b != a] == [before[3]]
+    assert "failing_tests: 0" in after[3]

@@ -1,0 +1,21 @@
+.spin {
+  animation: qx-spin 1.2s linear infinite;
+}
+
+.badge {
+  text-transform: none;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+@keyframes qx-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
+}

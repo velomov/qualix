@@ -297,7 +297,7 @@ class Runner:
         self.app = app
         self.reporter = reporter or Reporter()
         self.sinks = sinks
-        self.run_id = run_id or datetime.now().strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6]
+        self.run_id = run_id or datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6]
         self.outcomes: Dict[str, TaskOutcome] = {}
         self._sink_lock = threading.Lock()
         self._history_lock = threading.Lock()

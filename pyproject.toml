@@ -13,21 +13,33 @@ authors = [
     {name = "Andres Sanchez Pascual"}
 ]
 
+# The core only orchestrates: no build tool, test framework or analyzer is a dependency.
 dependencies = [
     "typer[all]>=0.9.0",
     "pydantic>=2.0.0",
     "sqlalchemy>=2.0.0",
-    "pymongo>=4.0.0",
-    "python-dotenv>=0.21.0",
-    "psycopg[binary]>=3.1",
     "sqlmodel>=0.0.22",
-    "lizard>=1.17",
-    "pydot>=1.4",
+    "python-dotenv>=0.21.0",
+    "pyyaml>=6.0",
+    "tomli>=2.0; python_version < '3.11'",
+    "tomli-w>=1.0",
 ]
 
 [project.optional-dependencies]
 mariadb = [
     "pymysql>=1.1",
+]
+postgresql = [
+    "psycopg[binary]>=3.1",
+]
+mongodb = [
+    "pymongo>=4.0.0",
+]
+# Third-party libraries of the extensions bundled in this repository
+extensions = [
+    "lizard>=1.17",
+    "pydot>=1.4",
+    "matplotlib>=3.5",
 ]
 dev = [
     "pytest>=7.0.0",
@@ -50,6 +62,16 @@ gui = [
 
 [project.scripts]
 qualix = "qualix.cli:app"
+
+# Plugins found automatically (autoload_plugins); third-party packages declare the same group.
+[project.entry-points."qualix.plugins"]
+junit = "qualix_junit:setup"
+gcov = "qualix_gcov:setup"
+cppcheck = "qualix_cppcheck:setup"
+lizard = "qualix_lizard:setup"
+gcc = "qualix_gcc:setup"
+graphviz = "qualix_graphviz:setup"
+confluence = "qualix_confluence:setup"
 
 [tool.setuptools.packages.find]
 where = [

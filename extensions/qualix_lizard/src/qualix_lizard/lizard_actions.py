@@ -7,10 +7,13 @@ report snapshot) and then converted to the shared ``qualix.reports.analysis`` re
 import json
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
+from pydantic import Field
+
+from qualix.api import Options, Parser
 from qualix.plugins.analysis import MetricsParseAction
-from qualix.reports.analysis import COMPLEXITY, make_code_metrics, make_run
+from qualix.reports.analysis import COMPLEXITY, finalize_metrics, make_code_metrics, make_run
 
 DEFAULT_REPORT = "lizard-metrics.json"
 REPORT_FORMAT = "qualix-lizard-report"
@@ -139,3 +142,31 @@ class LizardAnalyzeAction(MetricsParseAction):
 
     def parse_report(self, path: str) -> List[Dict[str, Any]]:
         return parse_lizard_report(path)
+
+
+class LizardOptions(Options):
+    thresholds: Dict[str, int] = Field(
+        default_factory=lambda: {"cyclomatic_complexity": 15},
+        description="Functions above any limit are flagged over_threshold "
+                    "(cyclomatic_complexity, nloc, token_count, parameter_count)",
+    )
+    source_root: Optional[str] = Field(
+        default=None, description="Stored paths are relative to it (default: the git work tree)"
+    )
+
+
+class LizardParser(Parser):
+    """Reads the report written by ``python -m qualix_lizard``."""
+
+    name = "lizard"
+    report_type = COMPLEXITY
+    description = "lizard metrics written by 'python -m qualix_lizard'"
+    Options = LizardOptions
+    default_files = [DEFAULT_REPORT]
+
+    def parse(self, files, options: LizardOptions, ctx):
+        records: List[Dict[str, Any]] = []
+        for path in files:
+            records.extend(parse_lizard_report(str(path)))
+        return finalize_metrics(records, base_dir=str(ctx.cwd), source_root=options.source_root,
+                                thresholds=options.thresholds)

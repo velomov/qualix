@@ -2,6 +2,47 @@
 
 Qualix is a CLI-based quality and testing management tool that orchestrates testing workflows and aggregates test results, coverage reports, and other quality metrics into a centralized database.
 
+## Quick start
+
+Qualix runs **tasks**: any command (make, cmake, cargo, pytest, npm, scripts, CI builds) plus the
+report files it leaves behind. It never runs a test framework or analyzer itself, and it assumes
+no build system or directory layout.
+
+```toml
+# qualix.toml
+project = "acme"
+
+[sinks.history]
+use = "store"
+target = ".qualix/history.json"          # or a SQL URL: "${env:QUALIX_REPORT_DB}"
+
+[components.backend]
+path = "services/backend"
+tasks.test = { run = "pytest --junitxml=${out}/junit.xml", ok_exit_codes = [0, 1], parse = { with = "junit", files = "${out}/junit.xml" } }
+
+[components.engine]
+path = "engine"
+tasks.build = { run = "cargo build" }
+```
+
+```bash
+qualix init                # commented starter file
+qualix check               # validate config, plugin options and sinks
+qualix run --dry-run       # the plan, fully resolved
+qualix run backend -j 4    # a component; selectors: comp:task, task name, globs ('*:test'), -t tag
+qualix parse '*:test'      # re-read existing reports without re-running commands
+qualix show backend:test   # one task after templates/variables/profiles
+qualix plugins             # parsers, sinks, report types available
+```
+
+- [Configuration reference](docs/CONFIGURATION.md): templates, variables, profiles, includes and sinks
+- [Writing plugins](docs/PLUGIN_API.md): parsers, report types and sinks with `qualix.api`
+- [Polyglot example](examples/qualix.toml): CMake, Makefile, Python, Rust and parse-only components
+- Existing `qualix.json` files (repository/subprojects) still run. Convert them with
+  `qualix migrate qualix.json -o qualix.toml`.
+
+The sections below describe the previous JSON format.
+
 ## Features
 
 - **Plugin Architecture**: Extensible system for adding new testing and quality analysis tools

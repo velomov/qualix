@@ -4,7 +4,6 @@ from typing import Optional
 
 from qualix.core.config import DatabaseConfig, DatabaseType
 from qualix.db.abstract import DatabaseConnection
-from qualix.db.mongodb import MongoDBConnection
 from qualix.db.sql import SQLDatabaseConnection
 
 
@@ -25,6 +24,8 @@ class DatabaseManager:
             ValueError: If database type is not supported
         """
         if config.type == DatabaseType.MONGODB:
+            from qualix.db.mongodb import MongoDBConnection  # optional: pip install qualix[mongodb]
+
             return MongoDBConnection(config.connection_string, config.timeout)
         elif config.type in (DatabaseType.SQLITE, DatabaseType.POSTGRESQL, DatabaseType.MYSQL):
             return SQLDatabaseConnection(config.connection_string, config.timeout)

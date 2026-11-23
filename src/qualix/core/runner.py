@@ -21,6 +21,7 @@ from qualix.plugins.base import get_extension_registry
 from qualix.reports.analysis import SUMMARIZERS as ANALYSIS_SUMMARIZERS, event_tool
 from qualix.reports.build import SUMMARIZERS as BUILD_SUMMARIZERS
 from qualix.reports.store import open_store
+from qualix.std import summarize_coverage, summarize_unit_tests
 from qualix.utils.git import collect_git_info
 
 
@@ -709,148 +710,7 @@ class ActionRunner:
         return envelope
 
     def _summarize_unit_tests(self, results: List[Dict[str, Any]]) -> Dict[str, Any]:
-        """Summarize JUnit parsed results into totals."""
-
-        total = len(results)
-        passed = sum(1 for r in results if r.get("status") == "passed")
-        failed = sum(1 for r in results if r.get("status") == "failed")
-        skipped = sum(1 for r in results if r.get("status") == "skipped")
-        errored = sum(1 for r in results if r.get("status") == "error")
-
-        # Per-suite aggregation
-        suites: Dict[str, Dict[str, Any]] = {}
-        for r in results:
-            suite_name = r.get("suite") or r.get("classname") or "unknown"
-            suite = suites.setdefault(suite_name, {
-                "name": suite_name,
-                "tests": 0,
-                "failures": 0,
-                "errors": 0,
-                "skipped": 0,
-                "duration_sec": 0.0,
-                "testcases": [],
-            })
-            suite["tests"] += 1
-            status = r.get("status")
-            if status == "failed":
-                suite["failures"] += 1
-            elif status == "error":
-                suite["errors"] += 1
-            elif status == "skipped":
-                suite["skipped"] += 1
-            try:
-                duration: Optional[float] = float(r.get("time", 0.0))
-            except (TypeError, ValueError):
-                duration = None
-            if duration is not None:
-                suite["duration_sec"] += duration
-            # Per-test entry; junit:parse/run name it "test", the legacy junit parser "testcase".
-            suite["testcases"].append({
-                "name": r.get("test") or r.get("testcase") or "unknown",
-                "classname": r.get("classname", ""),
-                "status": status,
-                "duration_sec": duration,
-            })
-
-        return {
-            "tests": {
-                "total": total,
-                "passed": passed,
-                "failed": failed,
-                "skipped": skipped,
-                "error": errored,
-            },
-            "duration_sec": round(sum(s.get("duration_sec", 0.0) for s in suites.values()), 3),
-            "suites": list(suites.values())
-        }
+        return summarize_unit_tests(results)
 
     def _summarize_coverage(self, results: List[Dict[str, Any]]) -> Dict[str, Any]:
-        """Summarize gcov results into coverage percentages."""
-
-        line_covered = 0.0
-        line_total = 0.0
-        branch_covered = 0.0
-        branch_total = 0.0
-        func_covered = 0.0
-        func_total = 0.0
-
-        # Accumulate using whichever shape the gcov parser produced (lines_* totals or *_rate with *_valid)
-        for r in results:
-            lc = r.get("lines_covered")
-            lt = r.get("lines_total")
-            lv = r.get("lines_valid")
-            lr = r.get("line_rate")
-
-            if lc is not None:
-                line_covered += float(lc)
-            elif lr is not None and lv is not None:
-                line_covered += float(lr) * float(lv)
-            if lt is not None:
-                line_total += float(lt)
-            elif lv is not None:
-                line_total += float(lv)
-
-            bc = r.get("branches_covered")
-            bt = r.get("branches_total")
-            bv = r.get("branches_valid")
-            br = r.get("branch_rate")
-
-            if bc is not None:
-                branch_covered += float(bc)
-            elif br is not None and bv is not None:
-                branch_covered += float(br) * float(bv)
-            if bt is not None:
-                branch_total += float(bt)
-            elif bv is not None:
-                branch_total += float(bv)
-
-            fc = r.get("functions_covered")
-            ft = r.get("functions_valid") or r.get("functions_total")
-            fr = r.get("function_rate")
-
-            if fc is not None:
-                func_covered += float(fc)
-            elif fr is not None and ft is not None:
-                func_covered += float(fr) * float(ft)
-            if ft is not None:
-                func_total += float(ft)
-
-        def pct(covered: float, total: float) -> float:
-            return round((covered / total * 100.0), 2) if total else 0.0
-
-        summary = {
-            "summary": {
-                "line_percent": pct(line_covered, line_total),
-                "branch_percent": pct(branch_covered, branch_total),
-                "function_percent": pct(func_covered, func_total),
-            },
-            "counts": {
-                "lines_total": int(line_total),
-                "lines_covered": int(line_covered),
-                "branches_total": int(branch_total),
-                "branches_covered": int(branch_covered),
-                "functions_total": int(func_total),
-                "functions_covered": int(func_covered),
-            }
-        }
-
-        # Per-file and per-function detail (gcov:parse), projected onto report_coverage.
-        detailed = [r for r in results if r.get("coverage_path")]
-        if detailed:
-            summary["files"] = [
-                {
-                    "file": r["coverage_path"],
-                    **{key: int(r.get(key) or 0) for key in (
-                        "lines_total", "lines_covered", "branches_total", "branches_covered",
-                        "functions_total", "functions_covered",
-                    )},
-                }
-                for r in detailed
-            ]
-            summary["functions"] = [
-                {"file": r["coverage_path"], **function}
-                for r in detailed
-                for function in r.get("coverage_functions") or []
-            ]
-
-        return summary
+        return summarize_coverage(results)

@@ -3,14 +3,16 @@
 import hashlib
 import json
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
+from pydantic import model_validator
+
+from qualix.api import Sink
 from qualix.plugins.base import Extension, get_extension_registry
 
 from .attachments import collect_reports
 from .config_models import EXTENSION_METADATA, ConfluencePublishConfig
 from .publisher import ConfluenceClient
-from .chart import dashboard_png, evolution_png, status_png
 from .render import daily, history, overview, raw_reports, status_overview, summary
 from .reports import ReportEvent, load_reports, load_store
 
@@ -35,6 +37,8 @@ class ConfluencePublishAction(Extension):
         return ConfluencePublishConfig.model_validate({**options, **self.config})
 
     def execute(self, working_dir: str, output_dir: str) -> Dict[str, Any]:
+        from .chart import dashboard_png, evolution_png, status_png  # matplotlib: only when used
+
         config = self.resolved_config()
         if config.report_store_url:
             events = load_store(config.report_store_url, config.project)
@@ -138,10 +142,65 @@ class ConfluencePublishAction(Extension):
         return []
 
 
+class ConfluenceSinkOptions(ConfluencePublishConfig):
+    """Sink form: the project, report source and raw reports default to the run's."""
+
+    project: Optional[str] = None  # type: ignore[assignment]
+
+    @model_validator(mode="after")
+    def one_report_source(self):  # resolved in ConfluenceSink.close
+        return self
+
+
+class ConfluenceSink(Sink):
+    """Publishes the dashboard at the end of a run that produced events (or on
+    'qualix publish'), from the report store the run wrote to."""
+
+    name = "confluence"
+    description = "Confluence dashboard and component history pages"
+    Options = ConfluenceSinkOptions
+
+    def __init__(self, options, ctx) -> None:
+        super().__init__(options, ctx)
+        self.events = 0
+
+    def write(self, event, records) -> None:
+        self.events += 1
+
+    def config(self) -> Dict[str, Any]:
+        options = self.options
+        config = options.model_dump(exclude_none=True)
+        if options.server_user:
+            config["server_user"] = options.server_user
+        if options.api_token is not None:
+            config["api_token"] = options.api_token.get_secret_value()
+        config.setdefault("project", self.ctx.project)
+        if not options.report_file and not options.report_store_url:
+            if not self.ctx.stores:
+                raise ValueError("configure report_file/report_store_url or a 'store' sink")
+            databases = [store for store in self.ctx.stores if "://" in store]
+            source = databases[0] if databases else self.ctx.stores[0]
+            config["report_store_url" if "://" in source else "report_file"] = source
+        config.setdefault("raw_reports_directory", str(self.ctx.archive_dir))
+        config["output_directory"] = str(self.ctx.config_dir / config["output_directory"])
+        return config
+
+    def close(self, outcomes) -> None:
+        if not self.events and not self.ctx.publish_only:
+            return
+        action = ConfluencePublishAction("confluence", self.config())
+        action.execute(".", str(self.ctx.archive_dir))
+
+
 def setup(registry=None):
     registry = registry or get_extension_registry()
     registry.register_action("confluence", "publish", ConfluencePublishAction)
-    return {"version": "0.1.0", "parallel_read_safe": False}
+    if hasattr(registry, "add_sink"):  # qualix.api.QualixApp
+        registry.add_sink(ConfluenceSink)
+    return {"version": "0.2.0", "api_version": 1, "parallel_read_safe": False}
 
 
-__all__ = ["setup", "ConfluencePublishAction", "ConfluencePublishConfig", "EXTENSION_METADATA"]
+__all__ = [
+    "setup", "ConfluencePublishAction", "ConfluencePublishConfig", "ConfluenceSink",
+    "EXTENSION_METADATA",
+]

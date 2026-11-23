@@ -1,0 +1,107 @@
+# Qualix example: one repository, several languages and build systems.
+#
+# Qualix never assumes a layout or a build tool. A task is:
+#   run/argv  - any command (make, cmake, cargo, pytest, npm, a script, a Yocto build...)
+#   cwd       - where it runs (default: the component path)
+#   parse     - optional report files to read, with the parser that understands them
+# Results go to the sinks (history store, dashboards...).
+#
+#   qualix list                      # every task
+#   qualix run --dry-run             # the plan, fully resolved
+#   qualix run firmware              # one component (its 'needs' are added)
+#   qualix run '*:test' -j 4         # every test task, 4 at a time
+#   qualix run -t static-analysis
+#   qualix parse backend:test        # re-read reports without re-running the command
+#   qualix run --profile ci
+
+project = "acme"
+plugins = ["qualix_junit", "qualix_gcov", "qualix_cppcheck", "qualix_lizard", "qualix_gcc", "qualix_confluence"]
+jobs = 2
+
+[vars]
+cppcheck_flags = "--enable=warning,style,performance --inline-suppr --xml --xml-version=2"
+
+[defaults]                      # applied to every task; any field can be overridden per task
+timeout = "30m"
+
+# -- where results go ---------------------------------------------------------------------------
+[sinks.history]
+use = "store"
+target = ".qualix/history.json"   # or "${env:QUALIX_REPORT_DB}" (SQLite/PostgreSQL/MariaDB URL)
+
+# -- reusable task sets (optional) --------------------------------------------------------------
+# A CMake + CTest library: build, unit tests, gcovr coverage.
+[templates.cmake-lib.tasks.build]
+run = "cmake -S . -B build -DENABLE_COVERAGE=ON && cmake --build build -j"
+
+[templates.cmake-lib.tasks.test]
+run = "ctest --test-dir build --output-junit ${out}/junit.xml"
+needs = ["build"]
+ok_exit_codes = "any"            # failing tests still produce the report we want
+parse = { with = "junit", files = "${out}/junit.xml" }
+tags = ["test"]
+
+[templates.cmake-lib.tasks.coverage]
+run = "gcovr --root . build --json ${out}/coverage.json"
+needs = ["test"]
+parse = { with = "gcov", files = "${out}/coverage.json" }
+tags = ["coverage"]
+
+# Static analysis usable by any C/C++ component, whatever builds it.
+[templates.c-analysis.tasks.static-analysis]
+run = "cppcheck ${cppcheck_flags} ${analysis_args} --output-file=${out}/cppcheck.xml ${sources}"
+ok_exit_codes = "any"
+parse = { with = "cppcheck", files = "${out}/cppcheck.xml", exclude_rules = ["missingIncludeSystem"] }
+tags = ["static-analysis"]
+
+[templates.c-analysis.tasks.complexity]
+run = "${python} -m qualix_lizard ${sources} -x '*/tests/*' -o ${out}/lizard.json"
+parse = { with = "lizard", files = "${out}/lizard.json", thresholds = { cyclomatic_complexity = 15 } }
+tags = ["complexity"]
+
+[templates.c-analysis.vars]
+sources = "src"
+analysis_args = ""
+
+# -- components ---------------------------------------------------------------------------------
+[components.net]                # CMake library: two templates, one variable overridden
+path = "libs/net"
+use = ["cmake-lib", "c-analysis"]
+vars = { analysis_args = "-I include" }
+
+[components.firmware]           # plain Makefile project, own layout
+path = "firmware"
+use = "c-analysis"
+vars = { sources = "app drivers" }
+tasks.build = { run = "make -j all" }
+tasks.test = { run = "make check JUNIT=reports/unit.xml", needs = ["build"], ok_exit_codes = "any", parse = { with = "junit", files = "reports/unit.xml" }, tags = ["test"] }
+
+[components.backend]            # Python service
+path = "services/backend"
+tasks.lint = { run = "ruff check ." }
+tasks.test = { run = "pytest --junitxml=${out}/junit.xml", ok_exit_codes = [0, 1], parse = { with = "junit", files = "${out}/junit.xml" }, tags = ["test"] }
+
+[components.engine]             # Rust crate, commands without a shell
+path = "engine"
+tasks.build = { argv = ["cargo", "build", "--locked"] }
+tasks.test = { run = "cargo test -- -Z unstable-options --format junit > ${out}/junit.xml", needs = ["build"], ok_exit_codes = "any", parse = { with = "junit", files = "${out}/junit.xml" }, tags = ["test"], env = { RUSTC_BOOTSTRAP = "1" } }
+
+[components.image]              # reports produced elsewhere (e.g. a Yocto build): parse only
+path = "${env:IMAGE_BUILD_DIR:-build/image}"
+tasks.build-diagnostics = { parse = { with = "gcc", files = "metrics/gcc-diagnostics/**/*.diag.json" } }
+
+# -- project-level tasks ------------------------------------------------------------------------
+[tasks.docs]
+run = "mkdocs build --strict"
+allow_failure = true            # reported, but does not fail the run
+
+# -- profiles: overlays selected with --profile -------------------------------------------------
+[profiles.ci]
+jobs = 8
+sinks.history.target = "${env:QUALIX_REPORT_DB}"
+
+[profiles.ci.sinks.dashboard]
+use = "confluence"
+server_url = "https://example.atlassian.net/wiki"
+space_key = "QA"
+parent_page_id = "123456"

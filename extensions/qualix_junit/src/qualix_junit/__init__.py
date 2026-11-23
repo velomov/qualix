@@ -1,6 +1,7 @@
 """Qualix JUnit extension (installable package)."""
 
 from qualix.plugins.base import get_extension_registry
+from qualix_junit.parser import JunitParser as NativeParser
 from qualix_junit.junit import JunitParser
 from qualix_junit.junit_actions import (
     JunitParseAction,
@@ -27,7 +28,9 @@ def setup(registry=None):
     registry.register_action("junit", "run", JunitRunAction)
     registry.register_action("junit", "validate", JunitValidateAction)
     
-    return {"version": "0.2.0", "parallel_read_safe": True}
+    if hasattr(registry, "add_parser"):  # qualix.api.QualixApp
+        registry.add_parser(NativeParser)
+    return {"version": "0.3.0", "api_version": 1, "parallel_read_safe": True}
 
 
 __all__ = [

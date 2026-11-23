@@ -24,7 +24,7 @@ class GcovParseConfig(BaseModel):
     )
     
     class Config:
-        schema_extra = {
+        json_schema_extra = {
             "title": "Gcov Parse Configuration",
             "description": "Parse existing gcov/gcovr coverage reports"
         }
@@ -54,7 +54,7 @@ class GcovGenerateConfig(BaseModel):
     )
     
     class Config:
-        schema_extra = {
+        json_schema_extra = {
             "title": "Gcov Generate Configuration",
             "description": "Generate coverage reports from .gcda/.gcno files"
         }
@@ -84,7 +84,7 @@ class GcovReportConfig(BaseModel):
     )
     
     class Config:
-        schema_extra = {
+        json_schema_extra = {
             "title": "Gcov Report Configuration",
             "description": "Generate coverage reports in various formats"
         }

@@ -33,7 +33,7 @@ class CustomShellConfig(BaseModel):
     )
     
     class Config:
-        schema_extra = {
+        json_schema_extra = {
             "title": "Custom Shell Configuration",
             "description": "Execute arbitrary shell commands"
         }
@@ -68,7 +68,7 @@ class CustomPythonConfig(BaseModel):
     )
     
     class Config:
-        schema_extra = {
+        json_schema_extra = {
             "title": "Custom Python Configuration",
             "description": "Execute Python scripts"
         }
@@ -110,7 +110,7 @@ class CustomDockerConfig(BaseModel):
     )
     
     class Config:
-        schema_extra = {
+        json_schema_extra = {
             "title": "Custom Docker Configuration",
             "description": "Execute commands in Docker containers"
         }

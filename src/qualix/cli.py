@@ -103,45 +103,67 @@ def _load_configured_extensions(extension_names: List[str]) -> None:
             console.print(f"[red]Error loading extension '{ext_name}': {e}[/red]")
 
 
+def _config_format(config: Optional[str]) -> tuple:
+    """(path, is_legacy) of the configuration to use."""
+    from qualix.engine.config import ConfigError, find_config, is_legacy, read_file
+
+    try:
+        path = find_config(config)
+        return path, is_legacy(read_file(path))
+    except ConfigError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=2)
+
+
+CONFIG_OPTION = typer.Option(
+    None, "--config", "-c",
+    help="Configuration file (default: qualix.toml/.yaml/.yml/.json here or in a parent directory)",
+)
+PROFILE_OPTION = typer.Option(None, "--profile", "-p", help="Apply a profile (repeatable)")
+TAG_OPTION = typer.Option(None, "--tag", "-t", help="Only tasks with this tag (repeatable, OR)")
+
+
 @app.command()
 def run(
-    config: str = typer.Option(
-        "qualix.json",
-        "--config",
-        "-c",
-        help="Path to qualix configuration file"
+    selectors: Optional[List[str]] = typer.Argument(
+        None, help="Tasks to run: 'comp:task', a component, a task name or a glob ('*:test'). "
+        "Default: all"
     ),
+    config: Optional[str] = CONFIG_OPTION,
     action: Optional[List[str]] = typer.Option(
-        None,
-        "--action",
-        "-a",
-        help="Run specific action(s) by name (can be specified multiple times)"
+        None, "--action", "-a", help="Same as the selectors (kept for compatibility)"
     ),
-    tag: Optional[List[str]] = typer.Option(
-        None,
-        "--tag",
-        "-t",
-        help="Filter actions by tag (can be specified multiple times, OR logic)"
-    ),
-    output_dir: Optional[str] = typer.Option(
-        None,
-        "--output",
-        "-o",
-        help="Override output directory"
-    ),
-    dry_run: bool = typer.Option(
-        False,
-        "--dry-run",
-        help="Show which actions would run without executing them"
-    ),
+    tag: Optional[List[str]] = TAG_OPTION,
+    profile: Optional[List[str]] = PROFILE_OPTION,
+    output_dir: Optional[str] = typer.Option(None, "--output", "-o", hidden=True),
+    dry_run: bool = typer.Option(False, "--dry-run", "-n", help="Show the plan without running"),
     jobs: Optional[int] = typer.Option(
-        None,
-        "--jobs",
-        "-j",
-        min=1,
-        help="Subprojects to run at the same time (default: 'jobs' in the config, else 1). "
-        "Actions of one subproject always run in order."
-    )
+        None, "--jobs", "-j", min=1, help="Tasks run at the same time (default: 'jobs' in config)"
+    ),
+    no_deps: bool = typer.Option(False, "--no-deps", help="Do not add the 'needs' of selected tasks"),
+    fail_fast: bool = typer.Option(False, "--fail-fast", "-x", help="Stop at the first failure"),
+    sink: Optional[List[str]] = typer.Option(None, "--sink", help="Only these sinks (repeatable)"),
+    no_sinks: bool = typer.Option(False, "--no-sinks", help="Do not publish anything"),
+    verbose: bool = typer.Option(False, "--verbose", "-v", help="Print every task's full output"),
+) -> None:
+    """Run tasks: execute their commands, parse their reports and publish the results."""
+    path, legacy = _config_format(config)
+    if legacy:
+        _legacy_run(str(path), action, tag, output_dir, dry_run, jobs)
+        return
+    from qualix.commands.engine_cli import run_command
+
+    run_command(str(path), [*(selectors or []), *(action or [])], tag or [], profile or [], jobs,
+                not no_deps, dry_run, fail_fast, sink, no_sinks, verbose)
+
+
+def _legacy_run(
+    config: str,
+    action: Optional[List[str]],
+    tag: Optional[List[str]],
+    output_dir: Optional[str],
+    dry_run: bool,
+    jobs: Optional[int],
 ) -> None:
     """Run configured quality actions with optional filtering."""
     _register_builtin_extensions()
@@ -588,6 +610,11 @@ def validate(
 ) -> None:
     """Validate configuration file."""
     _register_builtin_extensions()
+    if Path(config).is_file() and not _config_format(config)[1]:
+        from qualix.commands.engine_cli import check_command
+
+        check_command(config, [])
+        return
 
     try:
         config_path = Path(config)
@@ -690,6 +717,174 @@ def configure(
     except Exception as e:
         console.print(f"[red]Error launching configuration editor: {str(e)}[/red]")
         raise typer.Exit(code=1)
+
+
+@app.command("parse")
+def parse_reports(
+    selectors: Optional[List[str]] = typer.Argument(None, help="Tasks (as for 'run')"),
+    config: Optional[str] = CONFIG_OPTION,
+    tag: Optional[List[str]] = TAG_OPTION,
+    profile: Optional[List[str]] = PROFILE_OPTION,
+    sink: Optional[List[str]] = typer.Option(None, "--sink", help="Only these sinks"),
+    no_sinks: bool = typer.Option(False, "--no-sinks", help="Parse only, publish nothing"),
+) -> None:
+    """Parse the existing reports of tasks without running their commands."""
+    from qualix.commands.engine_cli import run_command
+
+    run_command(config, selectors or [], tag or [], profile or [], None, False, False, False,
+                sink, no_sinks, False, execute=False)
+
+
+@app.command("list")
+def list_tasks(
+    selectors: Optional[List[str]] = typer.Argument(None, help="Filter (as for 'run')"),
+    config: Optional[str] = CONFIG_OPTION,
+    tag: Optional[List[str]] = TAG_OPTION,
+    profile: Optional[List[str]] = PROFILE_OPTION,
+) -> None:
+    """List tasks with their command, parser, needs and tags."""
+    from qualix.commands.engine_cli import list_command
+
+    list_command(config, selectors or [], tag or [], profile or [])
+
+
+@app.command()
+def show(
+    tasks: List[str] = typer.Argument(..., help="Tasks to show (as for 'run')"),
+    config: Optional[str] = CONFIG_OPTION,
+    profile: Optional[List[str]] = PROFILE_OPTION,
+    as_json: bool = typer.Option(False, "--json", help="JSON instead of YAML"),
+) -> None:
+    """Show tasks fully resolved (templates, defaults and variables applied)."""
+    from qualix.commands.engine_cli import show_command
+
+    show_command(config, tasks, profile or [], as_json)
+
+
+@app.command()
+def check(
+    config: Optional[str] = CONFIG_OPTION,
+    profile: Optional[List[str]] = PROFILE_OPTION,
+) -> None:
+    """Validate the configuration, plugin options and sinks without running anything."""
+    from qualix.commands.engine_cli import check_command
+
+    check_command(config, profile or [])
+
+
+@app.command()
+def plugins(config: Optional[str] = CONFIG_OPTION) -> None:
+    """List plugins, parsers, sinks, report types and templates."""
+    from qualix.commands.engine_cli import plugins_command
+
+    plugins_command(config)
+
+
+@app.command()
+def publish(
+    sinks: Optional[List[str]] = typer.Argument(None, help="Sinks to run (default: all)"),
+    config: Optional[str] = CONFIG_OPTION,
+    profile: Optional[List[str]] = PROFILE_OPTION,
+) -> None:
+    """Run the end-of-run step of sinks (e.g. refresh a dashboard) without running tasks."""
+    from qualix.commands.engine_cli import publish_command
+
+    publish_command(config, sinks or [], profile or [])
+
+
+@app.command()
+def schema(
+    config: Optional[str] = CONFIG_OPTION,
+    output: Optional[str] = typer.Option(None, "--output", "-o", help="Write to this file"),
+) -> None:
+    """JSON Schema of the configuration (with every loaded plugin's options) for editors."""
+    from qualix.commands.engine_cli import schema_command
+
+    schema_command(config, output)
+
+
+@app.command()
+def init(
+    path: str = typer.Argument("qualix.toml", help="File to create"),
+    project: Optional[str] = typer.Option(None, "--project", help="Project name"),
+    force: bool = typer.Option(False, "--force", help="Overwrite an existing file"),
+) -> None:
+    """Create a commented starter configuration."""
+    from qualix.commands.engine_cli import init_command
+
+    init_command(path, project, force)
+
+
+def _write_config(target: Path, text: str, force: bool) -> None:
+    if target.exists() and not force:
+        console.print(f"[red]{target} already exists (use --force to overwrite)[/red]")
+        raise typer.Exit(code=1)
+    target.write_text(text, encoding="utf-8")
+
+
+@app.command()
+def convert(
+    source: str = typer.Argument(..., help="Configuration in the current format"),
+    output: str = typer.Option(..., "--output", "-o", help="New file: .toml, .yaml, .yml or .json"),
+    force: bool = typer.Option(False, "--force", help="Overwrite an existing file"),
+) -> None:
+    """Convert a configuration between TOML, YAML and JSON (same content, comments are lost).
+
+    Only this file is converted: 'include' and 'profiles' are kept as they are, not expanded.
+    """
+    from qualix.engine.config import ConfigError, is_legacy, read_file, validate_spec
+    from qualix.engine.migrate import dump
+
+    source_path, target = Path(source), Path(output)
+    if source_path.resolve() == target.resolve():
+        console.print("[red]Source and output are the same file[/red]")
+        raise typer.Exit(code=1)
+    try:
+        data = read_file(source_path)
+        if is_legacy(data):
+            raise ConfigError(f"{source} uses the previous format: use 'qualix migrate {source}'")
+        if "include" not in data:  # included fragments are partial: validated once assembled
+            validate_spec(data, source_path)
+        text = dump(data, target)
+    except (ConfigError, ValueError) as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1)
+    _write_config(target, text, force)
+    console.print(f"[green]Wrote {target}[/green]. Check it with: qualix check -c {target}")
+
+
+@app.command()
+def migrate(
+    source: str = typer.Argument("qualix.json", help="Configuration to convert"),
+    output: str = typer.Option("qualix.toml", "--output", "-o",
+                               help="New file (.toml, .yaml, .yml or .json)"),
+    force: bool = typer.Option(False, "--force", help="Overwrite an existing file"),
+) -> None:
+    """Convert a previous-format configuration (repository/subprojects) to the current format.
+
+    A file already in the current format is converted between TOML/YAML/JSON (see 'convert').
+    """
+    from qualix.engine.config import is_legacy, read_file
+    from qualix.engine.migrate import dump, migrate as upgrade
+    from qualix.utils.utils import load_config
+
+    if not is_legacy(read_file(Path(source))):
+        convert(source, output, force)
+        return
+    target = Path(output)
+    if target.exists() and not force:
+        console.print(f"[red]{target} already exists (use --force to overwrite)[/red]")
+        raise typer.Exit(code=1)
+    data = load_config(source)
+    same_directory = Path(source).resolve().parent == target.resolve().parent
+    result, notes = upgrade(dict(data), dict(getattr(data, "extension_settings", {})),
+                            Path(source).resolve().parent if same_directory else None)
+    _write_config(target, dump(result, target), force)
+    before, after = Path(source).stat().st_size, target.stat().st_size
+    console.print(f"[green]Wrote {target}[/green] ({before:,} → {after:,} bytes)")
+    for note in notes:
+        console.print(f"  [yellow]•[/yellow] {note}")
+    console.print(f"Review it with: qualix check -c {target}  and  qualix run -c {target} --dry-run")
 
 
 @app.callback()

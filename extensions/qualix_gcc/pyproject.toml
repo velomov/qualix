@@ -12,3 +12,6 @@ requires-python = ">=3.9"
 dependencies = [
   "qualix>=0.1.0",
 ]
+
+[project.entry-points."qualix.plugins"]
+gcc = "qualix_gcc:setup"

@@ -1,6 +1,7 @@
 """Qualix gcov/gcovr extension (installable package)."""
 
 from qualix.plugins.base import get_extension_registry
+from qualix_gcov.parser import GcovrParser as NativeParser
 from qualix_gcov.gcov import GcovParser
 from qualix_gcov.gcov_actions import (
     GcovParseAction,
@@ -24,7 +25,9 @@ def setup(registry=None):
     registry.register_action("gcov", "generate", GcovGenerateAction)
     registry.register_action("gcov", "report", GcovReportAction)
 
-    return {"version": "0.2.0", "parallel_read_safe": True}
+    if hasattr(registry, "add_parser"):  # qualix.api.QualixApp
+        registry.add_parser(NativeParser)
+    return {"version": "0.3.0", "api_version": 1, "parallel_read_safe": True}
 
 
 __all__ = [

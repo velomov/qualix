@@ -442,8 +442,9 @@ class Runner:
         if not options.execute and not task.spec.parse_specs:
             outcome.status, outcome.message = "skipped", "no reports to parse"
             return outcome, []
-        self.reporter.task_started(task, str(self.log_path(task)) if task.command and options.execute
-                                   else None)
+        log = str(self.log_path(task)) if task.command and options.execute else None
+        self.manifest.started(task.id, log)
+        self.reporter.task_started(task, log)
         self._notify(lambda sink: sink.task_started(task.id))
         tail: List[str] = []
         git = self._git(task) if task.spec.parse_specs else None
@@ -761,6 +762,12 @@ class RunManifest:
     def begin(self, task_ids: Sequence[str], options: "RunOptions") -> None:
         self.data["selection"] = list(task_ids)
         self.data["execute"] = options.execute
+        self._write()
+
+    def started(self, task_id: str, log: Optional[str]) -> None:
+        with self._lock:
+            entry = self.data["tasks"].setdefault(task_id, {})
+            entry.update({"status": "running", "started": _now(), "log": log})
         self._write()
 
     def set_key(self, task_id: str, key: str) -> None:

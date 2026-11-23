@@ -65,6 +65,16 @@ Rules that keep the coupling low:
 8. **Exit code**: non-zero if a task is not ok (failed, error, blocked, failed gate) unless
    `allow_failure`, or a sink failed.
 
+## Front ends
+
+The CLI has a machine-readable side for CI systems, scripts and graphical front ends:
+`run --format jsonl` (a stream of protocol messages, `qualix schema --protocol`), `--format json`
+documents for `graph`, `list`, `show`, `check`, `plugins`, run manifests in
+`<archive_dir>/runs/`, and plugin presentation metadata (titles, categories, icons, examples,
+option schemas with UI hints). [qualix-web](../web/README.md) is built only on these: it starts
+`qualix` processes and reads their output, so it never depends on the engine's internals and
+works with any qualix speaking the same protocol version.
+
 ## Extending
 
 - A new tool: a `Parser` (often 20 lines on a base parser), see [PLUGIN_API.md](PLUGIN_API.md).

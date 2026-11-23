@@ -221,20 +221,42 @@ repeatable.
 
 | Command | |
 |---|---|
-| `qualix run [SELECTOR...]` | Run tasks. Selector: `comp:task`, component, task name or glob. `-t TAG`, `-j N`, `-p PROFILE`, `-n/--dry-run`, `--no-deps`, `-x/--fail-fast`, `--no-sinks`, `--sink NAME`, `--no-cache`, `--wait`, `--no-lock`, `-v`. |
+| `qualix run [SELECTOR...]` | Run tasks. Selector: `comp:task`, component, task name or glob. `-t TAG`, `-j N`, `-p PROFILE`, `-n/--dry-run`, `--no-deps` (only the selected tasks), `--downstream` (also every task depending on them), `--reuse` / `--reuse-from RUN` (skip dependencies that succeeded earlier and did not change), `-x/--fail-fast`, `--no-sinks`, `--sink NAME`, `--no-cache`, `--wait`, `--no-lock`, `-v`, `--format jsonl`, `--run-id ID`. |
 | `qualix parse [SELECTOR...]` | Parse existing reports without running commands. |
-| `qualix list` / `qualix show TASK...` | Tasks; one task fully resolved (`--json`). |
+| `qualix list` / `qualix show TASK...` | Tasks; one task fully resolved (`--provenance`: where each field comes from). |
+| `qualix graph [SELECTOR...]` | The task graph as JSON, Graphviz DOT (`-f dot`) or Mermaid (`-f mermaid`). |
 | `qualix check [--connect]` | Validate configuration, plugin options, gates and sinks (`--connect`: open the stores). |
 | `qualix plugins` | Plugins, parsers, sinks, report types, templates. |
 | `qualix publish [SINK...]` | Run publishers (dashboards) from the stored history. |
-| `qualix schema [--events]` | JSON Schema of the configuration, or of the events. |
+| `qualix schema [--events \| --protocol]` | JSON Schema of the configuration, the events, or the CLI protocol messages. |
 | `qualix init [FILE]` | Commented starter file (`.yaml`, `.toml` or `.json`). |
 | `qualix convert SRC -o OUT [--optimize]` | Change format; `--optimize` factors repetition (below). |
 | `qualix migrate OLD.json -o NEW.yaml` | Convert the previous format (optimized by default). |
 | `qualix import-reports --from F --to URL -p P` | Copy a JSON history into a database. |
 
 Logs are kept per run in `<archive_dir>/logs/<run>/<task>.log` (`logs/latest` → last run); the
-end of a failed task's log is printed.
+end of a failed task's log is printed. Every run also writes `<archive_dir>/runs/<run>.json`
+(status of each task), which `--reuse` and front ends use.
+
+### Machine-readable output
+
+For CI systems, scripts and front ends ([qualix-web](../web/README.md)):
+
+- `qualix run/parse --format jsonl` prints only JSON lines on stdout: `run_started` (with the plan),
+  `task_started` (with the log file), `task_finished`, `sink_started/progress/finished`, `message`,
+  `run_finished`. Schema: `qualix schema --protocol` (protocol version 1; fields are only added
+  within a version).
+- `qualix graph`, `list`, `show`, `check`, `plugins` and `run --dry-run` print one JSON document
+  with `--format json` (`jsonl` for run). `check` reports `{location, field, message}` errors.
+- Exit codes: 0 success, 1 a task or sink failed, 2 configuration/lock/usage error, 130 cancelled
+  (Ctrl+C or SIGTERM: running commands are killed).
+
+### Reusing earlier results
+
+`qualix run lib:test --reuse` runs `lib:test` but skips each of its dependencies that succeeded in
+an earlier run and has not changed since (same resolved definition and same `inputs` or git state
+of its working directory). Useful to run one step again without rebuilding everything before it;
+keep build outputs out of git (`.gitignore`) so they do not count as changes.
 
 ## Optimizing a configuration
 

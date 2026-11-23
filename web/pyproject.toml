@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=61", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qualix-web"
+version = "0.1.0"
+description = "Web interface for Qualix: task graph, live runs and logs, configuration forms"
+readme = "README.md"
+requires-python = ">=3.9"
+license = {text = "MIT"}
+authors = [{name = "Andres Sanchez Pascual"}]
+# Coupled to qualix only through its command line protocol (v1): any qualix speaking it works.
+dependencies = [
+    "qualix>=0.2",
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.27",
+    "sse-starlette>=2.0",
+    "itsdangerous>=2.1",
+    "pydantic>=2.0",
+    "pydantic-settings>=2.0",
+    "ruamel.yaml>=0.18",
+    "tomlkit>=0.12",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7", "httpx>=0.25"]
+
+[project.scripts]
+qualix-web = "qualix_web.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+qualix_web = ["static/**/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

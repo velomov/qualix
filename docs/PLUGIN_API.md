@@ -201,6 +201,41 @@ eslint = "qualix_eslint:setup"
 `setup` may return `{"api_version": N}`. Qualix refuses plugins that need a newer API than the
 one it provides (`qualix.api.API_VERSION`).
 
+## Presentation (forms, catalogs, graphical front ends)
+
+Front ends such as [qualix-web](../web/README.md) generate forms from your `Options` JSON Schema,
+so describe options well (`description`, defaults, `Literal` for choices, `SecretStr` for
+secrets) and add hints with `qualix.api.ui()`:
+
+```python
+from typing import Optional
+from pydantic import Field, SecretStr
+from qualix.api import Options, Parser, ui
+
+
+class MyOptions(Options):
+    root: Optional[str] = Field(default=None, description="Paths are relative to it",
+                                json_schema_extra=ui(format="path", group="Paths", advanced=True))
+    rules: list[str] = Field(default_factory=list, description="Rules to drop",
+                             json_schema_extra=ui(widget="tags"))
+    token: Optional[SecretStr] = Field(default=None, description="Use ${env:MY_TOKEN}")
+
+
+class MyParser(Parser):
+    name = "mytool"
+    title = "My tool"                       # display name
+    category = "analysis"                   # test, coverage, analysis, build, publish, notify
+    icon = "bug"                            # a Tabler icon name
+    docs_url = "https://example.com/mytool"
+    examples = [{"with": "mytool", "files": "${out}/report.json"}]   # valid snippets
+    Options = MyOptions
+```
+
+`ui()` hints: `group`, `order`, `advanced`, `widget` (`textarea`, `code`, `keyvalue`, `tags`),
+`options_from` (`tasks`, `components`, `sinks`, `parsers`, `workspace-files`), `placeholder`,
+plus standard JSON Schema `format` (`path`, `glob`, `duration`, `uri`, `regex`). Sinks take the
+same class attributes. `qualix plugins --format json` shows what front ends receive.
+
 ## Testing a plugin
 
 Parsers are plain classes: call `MyParser().parse([Path("sample.xml")], MyParser.Options(),

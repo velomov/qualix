@@ -224,3 +224,6 @@ db/postgres_data/
 
 # Local database server data (docker-compose volumes)
 db/*_data/
+.qualix-web/
+web/frontend/node_modules/
+web/src/qualix_web/static/

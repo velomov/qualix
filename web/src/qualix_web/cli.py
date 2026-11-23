@@ -1,0 +1,118 @@
+"""``qualix-web``: serve the web interface, manage local users."""
+
+from __future__ import annotations
+
+import argparse
+import getpass
+import os
+import sys
+from pathlib import Path
+from typing import List, Optional
+
+from qualix_web import __version__
+
+
+def _settings(args: argparse.Namespace):
+    from pydantic import ValidationError
+
+    from qualix_web.settings import Settings
+
+    overrides = {key: value for key, value in vars(args).items()
+                 if key in Settings.model_fields and value is not None}
+    try:
+        return Settings(**overrides)
+    except ValidationError as exc:
+        messages = "; ".join(error["msg"].removeprefix("Value error, ")
+                             for error in exc.errors())
+        sys.exit(f"qualix-web: {messages}")
+
+
+def serve(args: argparse.Namespace) -> None:
+    import uvicorn
+
+    from qualix_web.app import create_app
+
+    settings = _settings(args)
+    if settings.auth == "local" and not settings.users_file.is_file():
+        sys.exit(f"qualix-web: no users yet. Create one with:\n  qualix-web user add NAME "
+                 f"--role admin --config {settings.config}")
+    print(f"qualix-web {__version__}: {settings.config} on http://{settings.host}:"
+          f"{settings.port} (auth: {settings.auth})", file=sys.stderr)
+    uvicorn.run(create_app(settings), host=settings.host, port=settings.port,
+                proxy_headers=settings.auth == "proxy",
+                forwarded_allow_ips=",".join(settings.trusted), log_level="info")
+
+
+def user(args: argparse.Namespace) -> None:
+    from qualix_web.auth import UserStore
+
+    settings = _settings(args)
+    store = UserStore(settings.users_file)
+    if args.action == "list":
+        for entry in store.list():
+            print(f"{entry['user']}\t{entry['role']}")
+        return
+    if args.action == "remove":
+        if not store.remove(args.name):
+            sys.exit(f"qualix-web: no user {args.name}")
+        print(f"Removed {args.name}")
+        return
+    password: Optional[str] = None
+    if args.password_stdin:
+        password = sys.stdin.readline().rstrip("\n")
+    elif not args.keep_password:
+        password = getpass.getpass(f"Password for {args.name}: ")
+        if getpass.getpass("Again: ") != password:
+            sys.exit("qualix-web: the passwords differ")
+    try:
+        store.set(args.name, password, args.role)
+    except ValueError as exc:
+        sys.exit(f"qualix-web: {exc}")
+    print(f"{args.name}: {args.role} (users file: {settings.users_file})")
+
+
+def main(argv: Optional[List[str]] = None) -> None:
+    parser = argparse.ArgumentParser(
+        prog="qualix-web", description="Web interface for Qualix. Every option can also be set "
+        "with an environment variable QUALIX_WEB_<OPTION> (e.g. QUALIX_WEB_CONFIG).")
+    parser.add_argument("--version", action="version", version=f"qualix-web {__version__}")
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    def common(sub: argparse.ArgumentParser) -> None:
+        sub.add_argument("--config", "-c", type=Path,
+                         default=os.environ.get("QUALIX_WEB_CONFIG"),
+                         help="Qualix configuration file (QUALIX_WEB_CONFIG)")
+        sub.add_argument("--state-dir", type=Path, help="Default: <config dir>/.qualix-web")
+        sub.add_argument("--users-file", type=Path)
+
+    run = commands.add_parser("serve", help="Start the web server")
+    common(run)
+    run.add_argument("--host", help="Default 127.0.0.1 (use 0.0.0.0 in a container)")
+    run.add_argument("--port", type=int, help="Default 8080")
+    run.add_argument("--auth", choices=["auto", "none", "local", "proxy"],
+                     help="Default auto: none on loopback, local otherwise")
+    run.add_argument("--insecure", action="store_true", default=None,
+                     help="Allow --auth none on a public address")
+    run.add_argument("--max-concurrent-runs", type=int)
+    run.add_argument("--git-commit", action="store_true", default=None,
+                     help="Commit configuration changes made in the UI")
+    run.add_argument("--qualix-command", help="How to call qualix (default: python -m qualix.cli)")
+    run.set_defaults(handler=serve)
+
+    users = commands.add_parser("user", help="Manage local users (auth=local)")
+    common(users)
+    users.add_argument("action", choices=["add", "set", "remove", "list"])
+    users.add_argument("name", nargs="?")
+    users.add_argument("--role", choices=["viewer", "operator", "admin"], default="viewer")
+    users.add_argument("--password-stdin", action="store_true",
+                       help="Read the password from standard input")
+    users.add_argument("--keep-password", action="store_true",
+                       help="'set': change only the role")
+    users.set_defaults(handler=user)
+
+    args = parser.parse_args(argv)
+    if args.config is None:
+        parser.error("--config (or QUALIX_WEB_CONFIG) is required")
+    if args.command == "user" and args.action != "list" and not args.name:
+        parser.error("a user name is required")
+    args.handler(args)

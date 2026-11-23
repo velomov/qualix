@@ -78,6 +78,10 @@ qualix publish               # refresh dashboards from the history
   on demand), shell hooks and Python hooks for notifications.
 - **Plugins**: parsers, report types, sinks and templates, discovered from installed packages or
   local files.
+- **Web interface (optional)**: [qualix-web](web/README.md) shows the task graph with live
+  statuses, runs steps one by one (dependencies reused when unchanged), streams logs, and edits the
+  configuration through forms generated from the plugins' schemas. It runs in a container for
+  remote use and only drives the CLI (`--format json`), so the CLI stays the product.
 
 Bundled plugins: [junit](extensions/qualix_junit/README.md) (any xUnit XML),
 [gcov](extensions/qualix_gcov/README.md) (gcovr JSON),
@@ -107,6 +111,7 @@ Python 3.9+. The core depends on no build, test or analysis tool.
 | [Events](docs/EVENTS.md) | The event format shared by parsers, sinks, gates and dashboards. |
 | [Analysis data model](docs/ANALYSIS_DATA_MODEL.md), [build data model](docs/BUILD_DATA_MODEL.md) | SQL tables and views, Power BI guide. |
 | [Architecture](docs/ARCHITECTURE.md) | Layers, contracts, a run step by step. |
+| [Web interface](web/README.md) | qualix-web: graph, live runs, forms, Docker, users and roles. |
 | [Example](examples/qualix.toml) | CMake, Makefile, Python, Rust and parse-only components in one file. |
 | [Contributing](CONTRIBUTING.md) | Development setup, tests, conventions. |
 

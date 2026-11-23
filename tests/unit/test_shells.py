@@ -1,6 +1,5 @@
 """Shell selection and command construction of tasks (qualix.engine.config)."""
 
-from pathlib import Path
 
 import pytest
 

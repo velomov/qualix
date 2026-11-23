@@ -1,238 +1,128 @@
 # Qualix
 
-Qualix is a CLI-based quality and testing management tool that orchestrates testing workflows and aggregates test results, coverage reports, and other quality metrics into a centralized database.
+Qualix runs the quality tasks of a software project (builds, tests, coverage, static analysis,
+complexity, anything with a command), reads the reports those tools leave behind, and publishes
+the results: a history file or database, BI views, dashboards, quality gates and notifications.
 
-## Quick start
+It **orchestrates, it never measures**: every tool runs as an ordinary command, so Qualix works
+with any build system (CMake, Make, Cargo, Gradle, npm, Yocto…), any language and any directory
+layout. Plugins only understand report formats or destinations, and you can write your own in a
+few lines.
 
-Qualix runs **tasks**: any command (make, cmake, cargo, pytest, npm, scripts, CI builds) plus the
-report files it leaves behind. It never runs a test framework or analyzer itself, and it assumes
-no build system or directory layout.
+```
+command (any tool) ──► report files ──► parser ──► event ──► gates ──► sinks
+   make check            junit.xml        junit      unit_test   tests.failed   history, SQL/BI,
+   cppcheck …            cppcheck.xml     cppcheck   …           == 0           Confluence, hooks
+```
 
-```toml
-# qualix.toml
-project = "acme"
+## Quick look
 
-[sinks.history]
-use = "store"
-target = ".qualix/history.json"          # or a SQL URL: "${env:QUALIX_REPORT_DB}"
+```yaml
+# qualix.yaml
+project: acme
 
-[components.backend]
-path = "services/backend"
-tasks.test = { run = "pytest --junitxml=${out}/junit.xml", ok_exit_codes = [0, 1], parse = { with = "junit", files = "${out}/junit.xml" } }
+sinks:
+  history: {use: store, target: "${env:QUALIX_REPORT_DB:-.qualix/history.json}"}
 
-[components.engine]
-path = "engine"
-tasks.build = { run = "cargo build" }
+templates:
+  cmake-lib:                          # reusable tasks
+    tasks:
+      build: {run: "cmake -S . -B build && cmake --build build -j"}
+      test:
+        run: ctest --test-dir build --output-junit ${out}/junit.xml
+        needs: [build]
+        ok_exit_codes: any            # failing tests still produce the report
+        parse: {with: junit, files: "${out}/junit.xml"}
+
+components:
+  net:     {path: libs/net, use: cmake-lib}
+  storage: {path: libs/storage, use: cmake-lib}
+  backend:
+    path: services/backend
+    tasks:
+      test:
+        run: pytest --junitxml=${out}/junit.xml
+        ok_exit_codes: [0, 1]
+        parse: {with: junit, files: "${out}/junit.xml"}
+
+gates:
+  - {report_type: unit_test, metric: tests.failed, max: 0}
 ```
 
 ```bash
-qualix init                # commented starter file
-qualix check               # validate config, plugin options and sinks
-qualix run --dry-run       # the plan, fully resolved
-qualix run backend -j 4    # a component; selectors: comp:task, task name, globs ('*:test'), -t tag
-qualix parse '*:test'      # re-read existing reports without re-running commands
-qualix show backend:test   # one task after templates/variables/profiles
-qualix plugins             # parsers, sinks, report types available
+qualix check                 # validate configuration, plugin options and sinks
+qualix run --dry-run         # the plan, fully resolved
+qualix run -j 4              # run everything, 4 tasks at a time
+qualix run net               # one component; 'comp:task', task names and globs ('*:test') work too
+qualix parse '*:test'        # re-read existing reports without running commands
+qualix show net:test         # one task after templates, variables and profiles
+qualix publish               # refresh dashboards from the history
 ```
-
-- [Configuration reference](docs/CONFIGURATION.md): templates, variables, profiles, includes and sinks
-- [Writing plugins](docs/PLUGIN_API.md): parsers, report types and sinks with `qualix.api`
-- [Polyglot example](examples/qualix.toml): CMake, Makefile, Python, Rust and parse-only components
-- Existing `qualix.json` files (repository/subprojects) still run. Convert them with
-  `qualix migrate qualix.json -o qualix.toml`.
-
-The sections below describe the previous JSON format.
 
 ## Features
 
-- **Plugin Architecture**: Extensible system for adding new testing and quality analysis tools
-- **Multi-Format Support**: Built-in parsers for JUnit XML and gcov JSON formats
-- **Static Analysis & Complexity**: cppcheck and lizard extensions writing into shared,
-  tool-independent tables for BI tools ([data model](docs/ANALYSIS_DATA_MODEL.md))
-- **Build Results**: GCC diagnostics and module dependency graphs (DOT, e.g. `cmake --graphviz`)
-  in shared, tool-independent tables ([data model](docs/BUILD_DATA_MODEL.md))
-- **Multi-Database Support**: SQL databases (PostgreSQL, MySQL, SQLite) via SQLAlchemy and NoSQL (MongoDB)
-- **Configuration-Driven**: JSON-based configuration for repository-specific testing workflows
-- **Custom Command Execution**: Run arbitrary shell commands with configurable working directories and output paths
-- **Filtering**: Run specific subsets of configured tests
-- **Aggregation**: Pydantic-based configuration aggregation from multiple plugins
+- **Any tool, any layout**: tasks are commands (`run` through a shell, or `argv`), with `cwd`,
+  `env`, `timeout`, accepted exit codes, and per-task logs. Only the core starts processes; Ctrl+C
+  stops everything cleanly.
+- **Configuration that scales**: templates with variables, defaults, includes, profiles,
+  `${env:VAR:-default}` and `.env`, YAML/TOML/JSON, strict validation (typos are errors) and a
+  JSON Schema for editor completion. `qualix convert --optimize` factors repetition automatically.
+- **Orchestration**: dependency graph (`needs`, `after`), parallel jobs, selectors and tags,
+  fail-fast, a cache that skips unchanged commands, and locks so two runs never share a build
+  directory.
+- **Shared data model**: tests, coverage, findings, complexity, compiler diagnostics and dependency
+  graphs land in tool-independent tables and views (SQLite, PostgreSQL, MariaDB) for Power BI,
+  Grafana or Tableau; every number of any report type is also in `report_metrics`.
+- **Quality gates**: absolute limits or regressions against the previous run.
+- **Sinks and hooks**: history store, records, run summary, Confluence dashboards (on every run or
+  on demand), shell hooks and Python hooks for notifications.
+- **Plugins**: parsers, report types, sinks and templates, discovered from installed packages or
+  local files.
 
-## Installation
+Bundled plugins: [junit](extensions/qualix_junit/README.md) (any xUnit XML),
+[gcov](extensions/qualix_gcov/README.md) (gcovr JSON),
+[cppcheck](extensions/qualix_cppcheck/README.md),
+[lizard](extensions/qualix_lizard/README.md) (complexity),
+[gcc](extensions/qualix_gcc/README.md) (JSON diagnostics),
+[graphviz](extensions/qualix_graphviz/README.md) (dependency graphs),
+[confluence](extensions/qualix_confluence/README.md) (dashboards).
 
-```bash
-pip install -e .
-```
-
-For a non-editable installation, use `pip install .`. Both forms install the
-core package and the bundled `qualix_junit`, `qualix_gcov`, `qualix_custom`,
-`qualix_confluence`, `qualix_cppcheck`, `qualix_lizard`, `qualix_gcc` and `qualix_graphviz`
-packages from `extensions/`. No separate plugin installation or `PYTHONPATH`
-configuration is needed.
-
-Verify the installation with:
-
-```bash
-qualix list-plugins
-```
-
-Extensions remain independent Python packages with their own `pyproject.toml`
-files, ready to move into separate repositories later. While bundled, their
-code is included in the Qualix distribution rather than installed as separate
-pip distributions.
-
-Installing an extension makes it available; workflows still select extensions
-explicitly in their JSON configuration:
-
-```json
-{
-  "extensions": ["qualix_junit", "qualix_gcov", "qualix_custom"]
-}
-```
-
-For native Confluence status dashboards and daily component history, see the
-[Confluence extension](extensions/qualix_confluence/README.md).
-
-### Shared Python extension configuration
-
-Workflows remain JSON-based. To opt into Sphinx-style shared settings, add
-`"extension_config_file": "qualix_conf.py"` to your JSON. This path is resolved
-relative to the JSON file, not the current directory. The file is executed as
-Python, so use only trusted configuration files. No Python file is auto-discovered.
-Run, validate, query and test-db commands all use this loader.
-
-```python
-import os
-from pathlib import Path
-from dotenv import load_dotenv
-
-load_dotenv(Path(__file__).resolve().parent / ".env", override=False)
-
-confluence_server_url = "https://example.atlassian.net/wiki"
-confluence_space_key = "QA"
-confluence_parent_page_id = "123456"
-confluence_server_user = os.getenv("CONFLUENCE_USER")
-confluence_api_token = os.getenv("CONFLUENCE_API_TOKEN")
-```
-
-Every extension receives all public configuration variables through
-`self.extension_settings`, a read-only runtime mapping. Imported modules,
-functions, classes and underscore-prefixed names are excluded. Extensions select
-and validate only their own variables; the loader does not filter by prefix.
-The Confluence extension recognizes `confluence_<option>` for each of its options,
-then applies the action's JSON `config` as overrides. Settings stay private to
-runtime: model/JSON serialization and saving the workflow do not include them.
-The old `extension_config` dictionary is rejected with a migration message.
-Missing or invalid Python configuration fails explicitly. Shared settings apply
-to both subproject and legacy action lists.
-Preview/dry-run and validation also execute the explicitly selected Python file.
-Dry-run displays raw workflow settings; extensions resolve shared options at run time.
-The GUI continues editing raw JSON, preserving the file reference; CLI loading
-resolves shared settings when executing.
-
-Credentials should be read with `os.getenv(...)` or `os.environ[...]`, not
-hard-coded in Python or JSON. A local `.env` can set `CONFLUENCE_USER` and `CONFLUENCE_API_TOKEN`;
-keep it git-ignored and provide only a placeholder `.env.example` in source control.
-The example preserves existing environment values over `.env` values.
-
-### Development Installation
+## Install
 
 ```bash
-pip install -e ".[dev,docs]"
+pip install -e ".[extensions]"           # qualix + bundled plugins and their libraries
+pip install -e ".[extensions,postgresql]" # + PostgreSQL driver (".[mariadb]" for MariaDB/MySQL)
+qualix plugins
 ```
 
-## Quick Start
-
-### Basic Configuration
-
-Create a `qualix.json` file in your repository:
-
-```json
-{
-  "repository": "my-repo",
-  "database": {
-    "type": "sqlite",
-    "connection_string": "sqlite:///qualix.db"
-  },
-  "plugins": [
-    {
-      "name": "junit",
-      "config": {
-        "test_command": "make test",
-        "working_directory": ".",
-        "output_directory": "test-results",
-        "report_pattern": "*.xml"
-      }
-    },
-    {
-      "name": "coverage",
-      "config": {
-        "coverage_command": "make coverage",
-        "working_directory": ".",
-        "output_directory": "coverage",
-        "report_pattern": "coverage.json"
-      }
-    }
-  ]
-}
-```
-
-### Running Tests
-
-```bash
-# Run all configured tests
-qualix run --config qualix.json
-
-# Run specific plugin
-qualix run --config qualix.json --plugin junit
-
-# Publish results
-qualix publish --config qualix.json
-```
-
-### Running subprojects in parallel
-
-```bash
-qualix run --config qualix.json --jobs 6      # or "jobs": 6 at the top of qualix.json
-```
-
-Up to `--jobs` subprojects (components) run at the same time. The actions of one subproject
-still run in order, so `depends` and build → test → coverage chains keep working. Commands and
-report parsing run concurrently; writes to the result database, results file and report stores
-are serialized, and each action's output is printed as one block when it finishes.
-
-A subproject that must wait for all others, such as publishing, sets `"parallel": false`. It
-runs after the parallel ones. The default, `--jobs 1`, keeps the sequential order of the
-configuration.
-
-Mind the total load: an action whose command is itself multi-threaded (e.g. `cppcheck -j 4`)
-uses that many cores per job.
-
-## Architecture
-
-### Core Components
-
-- **CLI**: Typer-based command interface
-- **Configuration**: Pydantic models for validation and aggregation
-- **Database**: Abstract layer for SQL and NoSQL backends
-- **Plugins**: Pluggable architecture for test orchestration and result parsing
-- **Parsers**: Built-in parsers for common formats (JUnit, gcov)
-
-### Plugin System
-
-Plugins can:
-- Execute custom test commands
-- Parse test results and coverage reports
-- Publish data to configured databases
-- Provide filter capabilities
+Python 3.9+. The core depends on no build, test or analysis tool.
 
 ## Documentation
 
-See [docs/](docs/) for detailed documentation.
+| | |
+|---|---|
+| [Quick start](docs/QUICKSTART.md) | From nothing to a gated run in ten minutes. |
+| [Configuration](docs/CONFIGURATION.md) | Every key: tasks, templates, variables, sinks, gates, hooks, cache, profiles, commands. |
+| [Writing plugins](docs/PLUGIN_API.md) | Parsers, report types, sinks and templates with `qualix.api`. |
+| [Events](docs/EVENTS.md) | The event format shared by parsers, sinks, gates and dashboards. |
+| [Analysis data model](docs/ANALYSIS_DATA_MODEL.md), [build data model](docs/BUILD_DATA_MODEL.md) | SQL tables and views, Power BI guide. |
+| [Architecture](docs/ARCHITECTURE.md) | Layers, contracts, a run step by step. |
+| [Example](examples/qualix.toml) | CMake, Makefile, Python, Rust and parse-only components in one file. |
+| [Contributing](CONTRIBUTING.md) | Development setup, tests, conventions. |
 
-## Contributing
+## Coming from Qualix 0.1
 
-See CONTRIBUTING.md for guidelines.
+Configuration files in the previous `repository`/`subprojects`/`actions` JSON format still run:
+they are converted in memory, with a warning. Convert them once:
+
+```bash
+qualix migrate qualix.json -o qualix.yaml    # optimized: templates, variables, ${out} reports
+qualix check -c qualix.yaml && qualix run -c qualix.yaml --dry-run
+```
+
+Event `module` names are preserved, so histories and dashboards continue without a break. The
+previous guides are kept in [docs/archive](docs/archive/README.md).
 
 ## License
 
-MIT
+MIT, see [LICENSE](LICENSE).

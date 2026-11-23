@@ -18,7 +18,7 @@ works whatever produced the report.
 ## A parser in 20 lines
 
 ```python
-# tools/eslint_parser.py  (listed in the config: plugins = ["tools/eslint_parser.py"])
+# tools/eslint_parser.py  (listed in the config: plugins: [tools/eslint_parser.py])
 import json
 from pydantic import Field
 from qualix.api import Options, Parser
@@ -59,23 +59,62 @@ def setup(app):
     return {"version": "1.0", "api_version": 1}
 ```
 
-```toml
-[components.web]
-path = "web"
-tasks.lint = { run = "npx eslint -f json -o ${out}/eslint.json src", ok_exit_codes = [0, 1],
-               parse = { with = "eslint", files = "${out}/eslint.json" } }
+```yaml
+components:
+  web:
+    path: web
+    tasks:
+      lint:
+        run: npx eslint -f json -o ${out}/eslint.json src
+        ok_exit_codes: [0, 1]
+        parse: {with: eslint, files: "${out}/eslint.json"}
 ```
 
 `ctx` (`qualix.api.Context`) gives the parser `project`, `component`, `task`, `cwd`, `out`,
-`metadata`, `git` and `resolve(path)`. `files` holds the existing files matched by `parse.files`
+`metadata`, `git`, `patterns` (the `files` globs, resolved) and `resolve(path)`. `files` holds the existing files matched by `parse.files`
 (or `default_files`). When nothing matches, the core reports an error unless the parser sets
 `files_required = False` or the task sets `required = false`.
 
-Records are dictionaries. The helpers in `qualix.reports.analysis` (findings, code metrics) and
-`qualix.reports.build` (compiler diagnostics, dependency graphs) produce records that land in
-the shared, tool-independent tables. Test parsers produce `{suite, test, classname, status,
+Records are dictionaries. The helpers in `qualix.api.records` (findings, code metrics, compiler
+diagnostics, dependency graphs) produce records that land in the shared, tool-independent tables
+([ANALYSIS_DATA_MODEL.md](ANALYSIS_DATA_MODEL.md), [BUILD_DATA_MODEL.md](BUILD_DATA_MODEL.md)). Test parsers produce `{suite, test, classname, status,
 time}` records for the `unit_test` report type. Coverage parsers produce per-file
 `lines_*`/`branches_*`/`functions_*` counts for `coverage`.
+
+## Shorter: derive from a shared-model parser
+
+For findings, metrics, compiler diagnostics and dependency graphs, derive from `FindingsParser`,
+`MetricsParser`, `BuildDiagnosticsParser` or `DependencyGraphParser` and only read one file.
+Their options (`source_root`, `exclude_rules`, `thresholds`, `path_map`), path normalization,
+fingerprints and deduplication come for free; extend their `Options` for your own settings:
+
+```python
+from pydantic import Field
+from qualix.api import BuildDiagnosticsParser, BuildOptions
+from qualix.api.records import BUILD_DIAGNOSTICS, make_build_diagnostic, make_build_run
+
+
+class RustcOptions(BuildOptions):
+    edition: str = Field(default="2021", description="Stored with each run")
+
+
+class RustcParser(BuildDiagnosticsParser):
+    name = "rustc"
+    tool_name = "rustc"
+    Options = RustcOptions
+    default_files = ["target/diagnostics/*.json"]
+
+    def parse_report(self, path, options):
+        records = [make_build_run(BUILD_DIAGNOSTICS, "rustc", None, path, edition=options.edition)]
+        for item in read_cargo_messages(path):           # tool-specific parsing
+            records.append(make_build_diagnostic("rustc", item.message, tool_severity=item.level,
+                                                 rule_id=item.code, file=item.file,
+                                                 line=item.line))
+        return records
+```
+
+The bundled plugins are examples: `qualix_cppcheck` (findings), `qualix_lizard` (metrics, plus a
+`python -m qualix_lizard` command producing its report), `qualix_gcc`, `qualix_graphviz`.
 
 ## A new kind of report
 
@@ -93,6 +132,12 @@ def setup(app):
 ```
 
 Report types without a summarizer still work: their events carry `{"raw_count": N}`.
+
+Every number of an event reaches the database's generic `report_metrics` table: by default each
+numeric value of `data` by its dotted path; override `metrics(data)` to choose
+(`[{"name": "slowest_ms", "value": 812, "subject": "parse_large"}]`). Gates read `data` the
+same way (`metric: slowest_ms`), so a new report type gets history, BI access and gates without
+changes to Qualix.
 
 ## A sink
 
@@ -121,10 +166,19 @@ use = "slack"
 webhook = "${env:SLACK_WEBHOOK}"
 ```
 
-Calls to `write(event, records)` are serialized by the core, so a sink doesn't need locks.
+Calls are serialized by the core, so a sink doesn't need locks:
+
+| Method | Called |
+|---|---|
+| `task_started(task_id)` / `task_finished(outcome)` | around every task (notifications) |
+| `write(event, records)` | for every event the sink receives |
+| `close(outcomes)` | at the end of a run that produced events (`when: run`), or on `qualix publish` |
+
 `self.ctx` (`RunContext`) gives `project`, `config_dir`, `archive_dir`, `run_id`, `profiles`,
-`stores` (targets of the configured `store` sinks, so a dashboard can read the history) and
-`publish_only` (true for `qualix publish`).
+`stores` (targets of the configured `store` sinks, so a dashboard can read the history),
+`publish_only` (true for `qualix publish`) and `log(message)`, shown to the user as progress.
+A sink can connect in `__init__`: sinks are created before any task runs, so a wrong setting
+stops the run early. Hook errors only warn; `write`/`close` errors fail the task or the run.
 
 ## Templates
 
@@ -147,9 +201,9 @@ eslint = "qualix_eslint:setup"
 `setup` may return `{"api_version": N}`. Qualix refuses plugins that need a newer API than the
 one it provides (`qualix.api.API_VERSION`).
 
-## Extensions written for the previous API
+## Testing a plugin
 
-Modules that call `registry.register_action("tool", "parse", SomeExtension)` keep working.
-Their parse actions (and `AnalysisParseAction` subclasses) are adapted automatically and
-receive the files resolved by the core. Their options are not validated, so new code should
-use `qualix.api.Parser`.
+Parsers are plain classes: call `MyParser().parse([Path("sample.xml")], MyParser.Options(),
+ctx)` with a `qualix.api.Context` in a unit test. For an end-to-end test, write a configuration
+listing the plugin file and run it like the bundled tests do (`tests/conftest.py`, fixture
+`workspace`).

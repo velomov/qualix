@@ -9,7 +9,7 @@ from sqlalchemy import text
 from typer.testing import CliRunner
 
 from qualix import cli
-from qualix.engine import RunOptions, Runner, open_project, open_sinks, select
+from qualix.engine import open_project, open_sinks
 from qualix.reports.store import SqlReportStore
 
 BACKENDS = ["sqlite"] + [

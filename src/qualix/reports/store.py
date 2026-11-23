@@ -1,8 +1,8 @@
-"""Storage for aggregated report events: JSON file (legacy/export) or SQL database (SQLModel).
+"""Storage for report events (the history): JSON file or SQL database (SQLModel).
 
-An *event* is the envelope the runner builds per junit/gcov action (see ``ActionRunner``):
+An *event* is the envelope the engine builds per parsed report (see ``docs/EVENTS.md``):
 ``event_id, timestamp, project, component, module, report_type, tool, schema_version, data``
-plus optional ``git`` and ``raw_reports``. Every backend stores and returns events unchanged, so
+plus optional ``task``, ``run_id``, ``git``, ``raw_reports`` and ``metrics``. Every backend stores and returns events unchanged, so
 consumers (the Confluence publisher, the audit) behave identically whichever backend is used.
 
 The SQL backend additionally projects each event onto typed columns and its detail entries onto

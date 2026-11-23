@@ -1,33 +1,39 @@
-# Configuration (format v3)
+# Configuration
 
 Qualix runs **tasks**. A task is a command, where to run it, and (optionally) which report files
-to parse afterwards. Qualix does not run test frameworks or analyzers itself. It does not assume
-a build system, a language or a directory layout. CMake, Makefiles, Cargo, pytest, npm, Yocto and
-shell scripts are all used the same way.
+to parse afterwards. Qualix never runs a test framework or an analyzer itself and assumes no build
+system, language or directory layout: CMake, Makefiles, Cargo, pytest, npm, Yocto or shell scripts
+are all used the same way.
 
 ```
-command (any tool)  ──►  report files  ──►  parser  ──►  event  ──►  sinks (history, dashboards…)
+command (any tool) ──► report files ──► parser ──► event ──► gates ──► sinks (history, dashboards…)
 ```
 
-The file is `qualix.toml` (or `qualix.yaml`, `qualix.yml`, `qualix.json`). Qualix looks for it in
-the current directory and then in parent directories, unless you pass `-c`. Unknown keys are
-errors, so typos are reported. `qualix schema -o qualix.schema.json` writes a JSON Schema that
-also covers the options of every loaded plugin, so editors can complete and validate the file.
+The file is `qualix.yaml` (or `.yml`, `.toml`, `.json`; all equivalent). Without `-c`, Qualix
+looks for it in the current directory, then in its parents. Unknown keys are errors, so typos are
+reported. `qualix schema -o qualix.schema.json` writes a JSON Schema including the options of every
+installed plugin; with `# yaml-language-server: $schema=qualix.schema.json` on the first line (or
+`"$schema"` in JSON), editors complete and validate the file.
 
-Start with `qualix init`, then `qualix check` and `qualix run --dry-run`.
+Start with `qualix init`, then `qualix check` and `qualix run --dry-run`. A complete example
+mixing CMake, Make, Python and Rust: [examples/qualix.toml](../examples/qualix.toml).
 
-## Minimal file
+## A minimal file
 
-```toml
-project = "acme"
+```yaml
+project: acme
 
-[sinks.history]
-use = "store"
-target = ".qualix/history.json"
+sinks:
+  history: {use: store, target: .qualix/history.json}
 
-[components.backend]
-path = "services/backend"
-tasks.test = { run = "pytest --junitxml=${out}/junit.xml", parse = { with = "junit", files = "${out}/junit.xml" } }
+components:
+  backend:
+    path: services/backend
+    tasks:
+      test:
+        run: pytest --junitxml=${out}/junit.xml
+        ok_exit_codes: [0, 1]               # 1 = some tests failed: the report still decides
+        parse: {with: junit, files: "${out}/junit.xml"}
 ```
 
 ## Top level
@@ -35,153 +41,215 @@ tasks.test = { run = "pytest --junitxml=${out}/junit.xml", parse = { with = "jun
 | Key | Meaning |
 |---|---|
 | `project` | Name stored in every event. |
-| `plugins` | Plugin modules (`"qualix_junit"`) or local files (`"tools/my_parser.py"`). |
-| `autoload_plugins` | Also load installed `qualix.plugins` entry points (default `true`). |
-| `include` | Other config files or globs merged under this one (`["components/*.toml"]`), so each team can own a file. |
-| `env_file` | Loaded into the environment if present (default `.env`). It never overrides variables that are already set. |
+| `plugins` | Extra plugin modules (`qualix_foo`) or local files (`tools/my_parser.py`). Installed plugins are found automatically. |
+| `autoload_plugins` | Load installed `qualix.plugins` entry points (default `true`). |
+| `include` | Other files or globs merged under this one (`[components/*.yaml]`), so teams can own a file each. |
+| `env_file` | Loaded into the environment if present (default `.env`); never overrides set variables. |
 | `vars` | Variables usable everywhere as `${name}`. |
-| `defaults` | Task fields applied to every task (`timeout`, `env`, `tags`...). |
+| `defaults` | Task fields applied to every task (`timeout`, `env`, `tags`…). |
 | `templates` | Reusable task sets. |
-| `components` | Units of your product (library, service, crate, image...). |
-| `tasks` | Tasks that belong to no component. |
-| `sinks` | Destinations for the results. |
+| `components` | Units of your product (library, service, crate, image…). |
+| `tasks` | Tasks belonging to no component. |
+| `sinks` | Destinations of the results. |
+| `gates` | Quality gates. |
+| `hooks` | Commands run when tasks or the run end. |
 | `profiles` | Overlays applied with `--profile NAME`. |
-| `jobs` | Tasks run at the same time (`-j` overrides it). |
-| `archive_dir` | Logs, `${out}` directories and raw report snapshots (default `.qualix`). |
+| `jobs` | Tasks run at the same time (`-j` overrides). |
+| `archive_dir` | Logs, `${out}` directories, cache and raw report snapshots (default `.qualix`). |
 
-Relative paths are resolved against the configuration file. A component's `path` is resolved
-against the configuration file too. A task's `cwd` is resolved against its component path.
+Relative paths resolve against the configuration file; a task's `cwd` against its component's
+`path`.
 
 ## Tasks
 
 | Field | Meaning |
 |---|---|
-| `run` | Shell command. A list of strings runs several commands in order and stops at the first failure. |
+| `run` | Shell command; a list runs several commands in order, stopping at the first failure. |
 | `argv` | Program and arguments, run without a shell. |
-| `shell` | `"bash"`, `"sh"`, `"pwsh"`, `"cmd"`, or a full prefix such as `["bash", "-euo", "pipefail", "-c"]`. The default is the system shell. |
-| `cwd` | Working directory. The default is the component path, or the config directory. |
+| `shell` | `bash`, `sh`, `pwsh`, `cmd` or a full prefix like `[bash, -euo, pipefail, -c]`. Default: the system shell. |
+| `cwd` | Working directory (default: the component path, else the config directory). |
 | `env` | Extra environment variables. |
-| `timeout` | Seconds or a duration: `90`, `"90s"`, `"10m"`, `"2h"`. When it expires, the whole process tree is killed. |
-| `needs` | Tasks that must **succeed** first. `"build"` refers to a task in the same component, `"lib:build"` to another component's task, and globs such as `"*:build"` are allowed. |
-| `after` | Ordering only: the task runs after these tasks, whatever their outcome. |
-| `ok_exit_codes` | Exit codes that mean success (default `[0]`). With `"any"`, only the reports decide. Use this for test runners that exit non-zero when tests fail. |
-| `allow_failure` | The task is reported but does not fail the run. |
-| `parse` | `{ with = "<parser>", files = "<glob or list>", required = true/false, ...parser options }`. It can also be a list of these. |
-| `out` | Value of `${out}`. The default is `<archive_dir>/out/<component>/<task>`, created on demand. |
+| `timeout` | Seconds or a duration: `90`, `90s`, `10m`, `2h`. The whole process tree is killed when it expires. |
+| `needs` | Tasks that must **succeed** first: `build` (same component), `lib:build`, `*:build`. Added automatically when you select a task. |
+| `after` | Ordering only: run after these tasks whatever their outcome. |
+| `ok_exit_codes` | Exit codes meaning success (default `[0]`). `any`: only the reports decide (test runners that exit 1 when tests fail). |
+| `allow_failure` | Reported but does not fail the run. |
+| `parse` | `{with: <parser>, files: <glob or list>, required: true/false, report_type: …, <parser options>}`, or a list of them. |
+| `out` | Value of `${out}` (default `<archive_dir>/out/<component>/<task>`, created when used). |
+| `cache` / `inputs` | Skip the command when nothing changed since its last success; see [Cache](#cache). |
 | `sinks` | Send this task's events only to these sinks. |
-| `source_dir` | Directory whose git branch and commit are recorded (default: `cwd`). |
-| `tags`, `metadata`, `description`, `enabled`, `vars` | As their names say. `metadata.component` and `metadata.module` override the event's component and module. |
+| `source_dir` | Directory whose git branch/commit is recorded (default `cwd`). |
+| `tags`, `metadata`, `description`, `enabled`, `vars` | `metadata.component` / `metadata.module` override the event's component and module. |
 
-Tasks with no `run` or `argv` only parse. Use this for reports produced elsewhere, such as a
-Yocto or CI build.
+A task without `run`/`argv` only parses: for reports produced elsewhere (a Yocto build, CI).
 
-Within a component, tasks run in declaration order by default (`sequential = true`). Tasks of
-different components run in parallel up to `jobs`. Set `sequential = false` on a component so
-that only `needs` and `after` order its tasks.
+Inside a component, tasks run in declaration order (`sequential: true`, the default); components
+run in parallel up to `jobs`. With `sequential: false` only `needs`/`after` order a component.
 
-**Outcomes:** `success`, `failed` (exit code not accepted), `error` (timeout, missing report,
-parser error, sink error), `blocked` (a `needs` task did not succeed; reporting tasks then
-record a `blocked` event), and `skipped` (disabled). If a command fails, its reports are still
-parsed and published.
+**Outcomes:** `success`; `failed` (exit code not accepted); `error` (timeout, missing report,
+parser or sink error); `blocked` (a `needs` did not succeed, reporting tasks record a `blocked`
+event); `skipped` (disabled). The reports of a failed command are still parsed and published.
 
 ## Variables
 
 ```
-${name} / ${vars.name}      vars: project < template < component < task
+${name} / ${vars.name}        vars: project < template < component < task
 ${component.name} ${component.path} ${task.name} ${task.id} ${project}
-${config_dir} ${archive_dir} ${out} ${python}
+${config_dir} ${archive_dir} ${out} ${python}      (${python}: the interpreter running qualix)
 ${env:NAME}  ${env:NAME:-default}
 $${literal}
 ```
 
-Variables Qualix doesn't know, such as `${HOME}` or `${CC}`, are left for the shell. Variables
-can refer to other variables (`dir = "${component.path}/build"`).
+Other `${...}` (`${HOME}`, `${CC}`) are left to the shell. Variables may reference variables.
 
 ## Templates
 
-```toml
-[templates.cmake-lib]
-vars = { build_dir = "build" }
-tasks.build = { run = "cmake -S . -B ${build_dir} && cmake --build ${build_dir} -j" }
-tasks.test  = { run = "ctest --test-dir ${build_dir} --output-junit ${out}/junit.xml", needs = ["build"],
-                parse = { with = "junit", files = "${out}/junit.xml" } }
+```yaml
+templates:
+  cmake-lib:
+    vars: {build_dir: build}
+    tasks:
+      build: {run: "cmake -S . -B ${build_dir} && cmake --build ${build_dir} -j"}
+      test:
+        run: ctest --test-dir ${build_dir} --output-junit ${out}/junit.xml
+        needs: [build]
+        ok_exit_codes: any
+        parse: {with: junit, files: "${out}/junit.xml"}
 
-[components.net]
-path = "libs/net"
-use = ["cmake-lib", "c-analysis"]      # several templates, applied in order
-vars = { build_dir = "out" }           # per-component value
-tasks.test = { timeout = "1h" }        # deep-merged over the template task
-tasks.coverage = false                 # remove a template task
+components:
+  net:
+    path: libs/net
+    use: [cmake-lib, c-analysis]     # several templates, applied in order
+    vars: {build_dir: out}           # per-component value
+    tags: [networking]               # added to every task of the component
+    tasks:
+      test: {timeout: 1h}            # deep-merged over the template task
+      coverage: false                # removes a template task (null in YAML/JSON)
 ```
 
-A template can `use` other templates. Plugins can also ship templates (`app.add_template`). They
-are only suggestions and are never applied unless a component asks for them.
+Templates may `use` other templates. Plugins can ship templates too (`qualix plugins` lists them);
+they are applied only when a component uses them.
 
 ## Sinks
 
-```toml
-[sinks.history]                 # 'use' defaults to the entry name
-use = "store"
-target = "${env:QUALIX_REPORT_DB:-.qualix/history.json}"   # JSON file or SQLAlchemy URL
-
-[sinks.records]                 # every parsed record as JSON Lines
-path = ".qualix/records.jsonl"
-
-[sinks.summary]                 # outcome of every task (CI annotations, gates)
-path = ".qualix/summary.json"
-
-[sinks.dashboard]
-use = "confluence"              # from qualix_confluence; reads the store above
-server_url = "https://example.atlassian.net/wiki"
-space_key = "QA"
-parent_page_id = "123456"
+```yaml
+sinks:
+  history:                           # 'use' defaults to the entry name
+    use: store
+    target: ${env:QUALIX_REPORT_DB:-.qualix/history.json}   # JSON file or SQLAlchemy URL
+  records: {path: .qualix/records.jsonl}     # every parsed record, JSON Lines
+  summary: {path: .qualix/summary.json}      # outcome of every task (CI, gates)
+  dashboard:
+    use: confluence                  # qualix_confluence; reads the history above
+    when: manual                     # only with 'qualix publish dashboard'
+    server_url: https://example.atlassian.net/wiki
+    space_key: QA
+    parent_page_id: "123456"
 ```
 
-Sinks are opened before any task starts, so a missing credential fails immediately and not after
-a long build. Use `--no-sinks` for local experiments, `--sink NAME` to pick sinks, and
-`qualix publish [NAME]` to rerun end-of-run publishers without running tasks.
+Sinks are opened, and databases connected, before any task starts: a wrong URL or a missing
+credential fails at once instead of after the build. `when: run` (default) publishers work at the
+end of every run that produced events; `when: manual` ones only with `qualix publish`. Their
+progress is printed (`Publishing dashboard… page 3/12 published`).
+
+## Gates
+
+```yaml
+gates:
+  - {report_type: unit_test, metric: tests.failed, max: 0}
+  - {report_type: coverage, metric: summary.line_percent, min: 80, tasks: ["core:*"]}
+  - {report_type: static_analysis, metric: findings_summary.error, max_increase: 0}   # no new errors
+  - {name: coverage-trend, report_type: coverage, metric: summary.line_percent,
+     max_decrease: 1, level: warning}
+```
+
+`metric` is a dotted path into the event's `data` (see [EVENTS.md](EVENTS.md)). `min`/`max` are
+absolute limits; `max_increase`/`max_decrease` compare with the previous event of the same
+component and module in the first `store` sink. A failed `error` gate makes the task not ok (the
+run exits 1) without blocking the tasks that need it; `level: warning` only prints.
+
+## Hooks
+
+```yaml
+hooks:
+  on_task_failed: notify-send "qualix" "$QUALIX_TASK: $QUALIX_MESSAGE"
+  on_run_end: ./scripts/post-to-chat.sh "$QUALIX_STATUS" "$QUALIX_FAILED" "$QUALIX_SUMMARY"
+  timeout: 1m
+```
+
+Commands run by the core (from the configuration directory) with `QUALIX_PROJECT`,
+`QUALIX_RUN_ID`, `QUALIX_CONFIG`, and `QUALIX_TASK`, `QUALIX_STATUS`, `QUALIX_MESSAGE`,
+`QUALIX_GATES` (task hooks) or `QUALIX_STATUS`, `QUALIX_FAILED`, `QUALIX_SUMMARY` (a JSON file with
+every outcome; run hook). `on_task_end` runs for every task. A failing hook only warns. Plugins
+can react the same way in Python (`Sink.task_started`/`task_finished`/`close`).
+
+## Cache
+
+```yaml
+tasks:
+  complexity:
+    run: ${python} -m qualix_lizard src -o ${out}/lizard.json
+    cache: true
+    inputs: ["src/**/*.c", "src/**/*.h"]   # without inputs: the git state of cwd
+    parse: {with: lizard, files: "${out}/lizard.json"}
+```
+
+A cached task whose resolved definition and inputs did not change since its last success skips
+its command; its reports are still parsed and published, so dashboards get a point for every run.
+Missing reports, a failure, or `qualix run --no-cache` run the command again.
+
+## Locks
+
+Each run locks the working directories of the tasks it executes. A second `qualix run` (of any
+configuration) needing one of them stops with the owner's name; `--wait` waits, `--no-lock`
+disables the check.
 
 ## Profiles
 
-```toml
-[profiles.ci]
-jobs = 8
-sinks.history.target = "${env:QUALIX_REPORT_DB}"
-components.firmware.vars = { flags = "-Werror" }
+```yaml
+profiles:
+  ci:
+    jobs: 8
+    sinks: {history: {target: "${env:QUALIX_REPORT_DB}"}, dashboard: {when: run}}
+    gates: [{report_type: unit_test, metric: tests.failed, max: 0}]
 ```
 
-`qualix run --profile ci` deep-merges the profile over the file. You can pass `--profile` more
-than once.
+`qualix run --profile ci` deep-merges the profile over the file (lists replace); `--profile` is
+repeatable.
 
 ## Commands
 
 | Command | |
 |---|---|
-| `qualix run [SELECTOR...]` | Run tasks. A selector is `comp:task`, a component, a task name or a glob. Options: `-t TAG`, `-j N`, `-p PROFILE`, `--dry-run`, `--no-deps`, `-x/--fail-fast`, `--no-sinks`, `--sink`, `-v`. |
+| `qualix run [SELECTOR...]` | Run tasks. Selector: `comp:task`, component, task name or glob. `-t TAG`, `-j N`, `-p PROFILE`, `-n/--dry-run`, `--no-deps`, `-x/--fail-fast`, `--no-sinks`, `--sink NAME`, `--no-cache`, `--wait`, `--no-lock`, `-v`. |
 | `qualix parse [SELECTOR...]` | Parse existing reports without running commands. |
-| `qualix list [SELECTOR...]` | Tasks, commands, parsers, needs and tags. |
-| `qualix show TASK...` | Fully resolved tasks (`--json`). |
-| `qualix check` | Validate the configuration, plugin options and sinks. |
-| `qualix plugins` | Plugins, parsers, sinks, report types and templates. |
-| `qualix publish [SINK...]` | Run sink publishers (dashboards) from the stored history. |
-| `qualix schema` | JSON Schema for editors. |
-| `qualix init` | Starter file. |
-| `qualix migrate qualix.json -o qualix.toml` | Convert the previous format. |
+| `qualix list` / `qualix show TASK...` | Tasks; one task fully resolved (`--json`). |
+| `qualix check [--connect]` | Validate configuration, plugin options, gates and sinks (`--connect`: open the stores). |
+| `qualix plugins` | Plugins, parsers, sinks, report types, templates. |
+| `qualix publish [SINK...]` | Run publishers (dashboards) from the stored history. |
+| `qualix schema [--events]` | JSON Schema of the configuration, or of the events. |
+| `qualix init [FILE]` | Commented starter file (`.yaml`, `.toml` or `.json`). |
+| `qualix convert SRC -o OUT [--optimize]` | Change format; `--optimize` factors repetition (below). |
+| `qualix migrate OLD.json -o NEW.yaml` | Convert the previous format (optimized by default). |
+| `qualix import-reports --from F --to URL -p P` | Copy a JSON history into a database. |
 
-Logs of every command are written to `<archive_dir>/logs/<run>/<task>.log`, and `logs/latest`
-points to the last run. When a task fails, the last lines of its log are printed.
+Logs are kept per run in `<archive_dir>/logs/<run>/<task>.log` (`logs/latest` → last run); the
+end of a failed task's log is printed.
 
-## Migrating from the previous format
+## Optimizing a configuration
 
-`qualix migrate qualix.json -o qualix.toml` converts `repository`/`subprojects`/`actions` files:
+`qualix convert qualix.yaml -o qualix.yaml.new --optimize` (and `migrate`, by default):
 
-- report targets repeated on every action become sinks;
-- components get a `path`, so `cwd` and `files` become relative;
-- the common source root becomes `vars.root`;
-- tasks that are identical across components become templates;
-- event `module` names are kept, so the history and dashboards continue without a break;
-- `lizard:analyze` becomes a command (`${python} -m qualix_lizard ...`) followed by the `lizard`
-  parser;
-- Confluence publishing becomes a sink.
+- moves reports written into a shared folder below the config directory to each task's `${out}`;
+- moves tags present on every task of a component to the component;
+- turns tasks defined identically in several components into templates, and near-identical ones
+  into one template whose differences are variables (`${unit_tests_build}`) set per component.
 
-Previous-format files still run unchanged with `qualix run -c qualix.json`.
+The result is checked to expand to exactly the same tasks; otherwise the file is left unchanged.
+Variable names are derived from the surrounding flags or words: rename them freely.
+
+## The previous format
+
+Files in the `repository`/`subprojects`/`actions` format still run: they are converted in memory
+with a warning. Convert them once with `qualix migrate qualix.json -o qualix.yaml`; event
+`module` names are kept, so history and dashboards continue without a break.

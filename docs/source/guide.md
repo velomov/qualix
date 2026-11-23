@@ -1,247 +1,214 @@
 # User Guide
 
-## Installation
+Qualix runs your build, test and analysis commands, parses the reports they write, and sends the
+results to sinks (a JSON or SQL history, a Confluence dashboard...). It does not assume a build
+system, language or directory layout. The full reference is
+[docs/CONFIGURATION.md](../CONFIGURATION.md); plugins are described in
+[docs/PLUGIN_API.md](../PLUGIN_API.md).
 
-### From source
+## Installation
 
 ```bash
 cd qualix
-pip install -e .
+pip install -e ".[extensions]"          # Qualix and the bundled plugins' dependencies
+pip install -e ".[postgresql]"          # optional: PostgreSQL history (".[mariadb]" for MariaDB)
 ```
 
-### With development dependencies
+Installed plugins (junit, gcov, cppcheck, lizard, gcc, graphviz, confluence) are found
+automatically through their entry points. `qualix plugins` lists parsers, sinks, report types and
+templates.
+
+## Quick start
+
+### 1. Create the configuration
+
+`qualix init` writes a starter file. A minimal `qualix.yaml`:
+
+```yaml
+project: my-project
+
+sinks:
+  history:
+    use: store
+    target: .qualix/history.json          # or sqlite:///qualix.db, postgresql+psycopg://...
+
+components:
+  backend:
+    path: services/backend
+    tasks:
+      test:
+        run: pytest --junitxml=${out}/junit.xml
+        ok_exit_codes: [0, 1]             # failing tests still produce the report
+        parse: {with: junit, files: "${out}/junit.xml"}
+```
+
+The file can also be `qualix.toml`, `qualix.yml` or `qualix.json`. Qualix looks for it in the
+current directory and its parents, unless you pass `-c`.
+
+### 2. Check it
 
 ```bash
-pip install -e ".[dev,docs]"
+qualix check                  # configuration, plugin options and sinks
+qualix list                   # every task with its command, parsers, needs and tags
+qualix run --dry-run          # the fully resolved plan
 ```
 
-## Quick Start
-
-### 1. Create Configuration File
-
-Create `qualix.json` in your project:
-
-```json
-{
-  "repository": "my-project",
-  "database": {
-    "type": "sqlite",
-    "connection_string": "sqlite:///qualix.db"
-  },
-  "plugins": [
-    {
-      "name": "junit",
-      "enabled": true,
-      "config": {
-        "command": "pytest --junit-xml=results/junit.xml",
-        "working_directory": ".",
-        "output_directory": "results",
-        "report_pattern": "junit.xml"
-      }
-    }
-  ]
-}
-```
-
-### 2. Validate Configuration
+### 3. Run
 
 ```bash
-qualix validate --config qualix.json
+qualix run                    # everything
+qualix run backend            # one component (its 'needs' are added)
+qualix run '*:test' -j 4      # every test task, 4 at a time
+qualix run -t static-analysis # by tag
+qualix parse backend:test     # re-read reports without re-running the command
 ```
 
-### 3. Run Tests
+Logs are written to `.qualix/logs/<run>/<task>.log` (`logs/latest` is the last run). When a task
+fails, the end of its log is printed.
 
-```bash
-# Run all plugins
-qualix run --config qualix.json
+### 4. Publish
 
-# Run specific plugin
-qualix run --config qualix.json --plugin junit
+Results go to the configured sinks at the end of the run. `qualix publish [SINK]` reruns
+end-of-run publishers (e.g. the Confluence dashboard) from the stored history without running
+tasks.
 
-# Override output directory
-qualix run --config qualix.json --output custom-output
-```
+## Tasks
 
-### 4. Query Results
+| Field | Meaning |
+|---|---|
+| `run` / `argv` | The command (shell string or list, or program and arguments without a shell). |
+| `cwd` | Working directory (default: the component path). |
+| `env`, `timeout` | Extra environment, time limit (`"10m"`). |
+| `needs` / `after` | Tasks that must succeed first / ordering only. |
+| `ok_exit_codes` | Exit codes meaning success (`any`: only the reports decide). |
+| `parse` | `{with: <parser>, files: <glob>, ...parser options}`; a list for several reports. |
+| `tags`, `metadata`, `allow_failure`, `enabled` | Selection, event fields, reporting. |
 
-```bash
-qualix query --config qualix.json --collection my-project_junit --limit 20
-```
+A task without `run` only parses (reports produced elsewhere, e.g. by CI or Yocto).
 
-### 5. List Available Plugins
-
-```bash
-qualix list-plugins
-```
-
-## Configuration Options
-
-### Database Configuration
-
-```json
-{
-  "database": {
-    "type": "sqlite",
-    "connection_string": "sqlite:///qualix.db",
-    "timeout": 30
-  }
-}
-```
-
-Types:
-- `sqlite`: File-based SQL database
-- `postgresql`: PostgreSQL server
-- `mysql`: MySQL server
-- `mongodb`: MongoDB server
-
-### Plugin Configuration
-
-Each plugin requires:
-
-```json
-{
-  "name": "junit",
-  "enabled": true,
-  "config": {
-    "command": "pytest --junit-xml=output/junit.xml",
-    "working_directory": ".",
-    "output_directory": "output",
-    "report_pattern": "junit.xml",
-    "timeout": 3600,
-    "environment": {}
-  }
-}
-```
-
-- `command`: Shell command to execute
-- `working_directory`: Directory to run command in
-- `output_directory`: Where to find results
-- `report_pattern`: Glob pattern for result files
-- `timeout`: Max execution time (seconds)
-- `environment`: Additional environment variables
+Outcomes: `success`, `failed` (exit code not accepted), `error` (timeout, missing report, parser
+or sink error), `blocked` (a `needs` task did not succeed), `skipped` (disabled).
 
 ## Examples
 
-### Using Make
+### CMake + CTest + gcovr
 
-```json
-{
-  "command": "make test",
-  "working_directory": ".",
-  "output_directory": "build/test-reports"
-}
+```yaml
+templates:
+  cmake-lib:
+    tasks:
+      build: {run: "cmake -S . -B build -DENABLE_COVERAGE=ON && cmake --build build -j"}
+      test:
+        run: ctest --test-dir build --output-junit ${out}/junit.xml
+        needs: [build]
+        ok_exit_codes: any
+        parse: {with: junit, files: "${out}/junit.xml"}
+      coverage:
+        run: gcovr --root . build --json ${out}/coverage.json
+        needs: [test]
+        parse: {with: gcov, files: "${out}/coverage.json"}
+
+components:
+  net: {path: libs/net, use: cmake-lib}
 ```
 
-### Using CMake
+### Make
 
-```json
-{
-  "command": "cmake --build . --target test",
-  "working_directory": "build",
-  "output_directory": "test-results"
-}
+```yaml
+components:
+  firmware:
+    path: firmware
+    tasks:
+      build: {run: make -j all}
+      test:
+        run: make check
+        needs: [build]
+        ok_exit_codes: any
+        parse: {with: junit, files: reports/*.xml}
 ```
 
-### Using Maven
+### Maven / Gradle
 
-```json
-{
-  "command": "mvn test",
-  "working_directory": ".",
-  "output_directory": "target/surefire-reports"
-}
+```yaml
+components:
+  service:
+    path: service
+    tasks:
+      test:
+        run: mvn test
+        ok_exit_codes: any
+        parse: {with: junit, files: "target/surefire-reports/TEST-*.xml"}
 ```
 
-### Coverage with gcovr
+### Static analysis and complexity
 
-```json
-{
-  "name": "gcov",
-  "config": {
-    "command": "gcovr --json --output=coverage.json",
-    "output_directory": "coverage",
-    "report_pattern": "coverage.json"
-  }
-}
+```yaml
+tasks:
+  static-analysis:
+    run: cppcheck --enable=warning,style --xml --xml-version=2 --output-file=${out}/cppcheck.xml src
+    ok_exit_codes: any
+    parse: {with: cppcheck, files: "${out}/cppcheck.xml"}
+  complexity:
+    run: ${python} -m qualix_lizard src -x '*/tests/*' -o ${out}/lizard.json
+    parse: {with: lizard, files: "${out}/lizard.json"}
 ```
 
-## Database Selection
+Each extension's README (`extensions/qualix_*/README.md`) lists its `parse:` options.
 
-### SQLite (Default)
+## History stores
 
-Best for local development and small projects:
+The `store` sink's `target` is a JSON file or a SQLAlchemy URL:
 
-```json
-{
-  "type": "sqlite",
-  "connection_string": "sqlite:///qualix.db"
-}
+| Target | Use |
+|---|---|
+| `.qualix/history.json` | Local experiments, export. |
+| `sqlite:///qualix.db` | Single machine. |
+| `postgresql+psycopg://user@host/qualix` | Teams and CI (`.[postgresql]`). |
+| `mysql+pymysql://user@host/qualix` | MariaDB/MySQL (`.[mariadb]`). |
+
+Put secrets in the environment or in `.env` (`${env:QUALIX_REPORT_DB}`), never in the file. SQL
+stores also fill tool-independent tables (test cases, coverage, findings, code metrics, build
+diagnostics, dependencies); see `docs/ANALYSIS_DATA_MODEL.md` and `docs/BUILD_DATA_MODEL.md`.
+
+## Profiles
+
+```yaml
+profiles:
+  ci:
+    jobs: 8
+    sinks:
+      history: {target: "${env:QUALIX_REPORT_DB}"}
 ```
 
-### PostgreSQL
-
-For team environments and production:
-
-```json
-{
-  "type": "postgresql",
-  "connection_string": "postgresql://user:password@localhost:5432/qualix"
-}
-```
-
-### MongoDB
-
-For flexible document storage:
-
-```json
-{
-  "type": "mongodb",
-  "connection_string": "mongodb://localhost:27017/qualix_db"
-}
-```
-
-## Command Reference
-
-```bash
-# Validate configuration
-qualix validate --config qualix.json
-
-# Run all plugins
-qualix run --config qualix.json
-
-# Run specific plugin
-qualix run --config qualix.json --plugin junit
-
-# Query results
-qualix query --config qualix.json --collection my-project_junit
-
-# List plugins
-qualix list-plugins
-```
+`qualix run --profile ci` deep-merges the profile over the file.
 
 ## Troubleshooting
 
-### Database Connection Failed
+### Configuration errors
 
-- Check connection string format
-- Verify database server is running
-- Check credentials and permissions
+- Unknown keys are errors: check the spelling `qualix check` reports.
+- `qualix show comp:task` prints the fully resolved task (variables expanded).
+- `qualix schema -o qualix.schema.json` gives editors completion and validation.
 
-### Plugin Not Found
+### Parser or sink not found
 
-- Verify plugin name in configuration
-- Run `qualix list-plugins` to see available plugins
-- Check plugin spelling
+- Run `qualix plugins` to see what is loaded.
+- With `autoload_plugins: false`, list the modules in `plugins:`. Local `.py` plugins always need
+  a `plugins:` entry.
 
-### Results Not Parsing
+### Reports not found
 
-- Verify output directory is correct
-- Check report pattern matches files
-- Review file format matches parser expectations
+- `files` is relative to the task's `cwd` (the component path by default).
+- Writing reports under `${out}` avoids reading stale files.
+- Set `required: false` when a report is optional.
 
-### Command Execution Failed
+### Command failed
 
-- Test command manually first
-- Check working directory exists
-- Verify command is available in PATH
-- Check environment variables
+- Read `.qualix/logs/latest/<task>.log`.
+- Test runners exit non-zero on failing tests: set `ok_exit_codes`.
+- Run the command manually in the task's `cwd`, with the task's `env`.
+
+### Store or dashboard errors
+
+- Sinks are opened before any task runs, so connection and option errors appear immediately.
+- Use `--no-sinks` for local experiments.

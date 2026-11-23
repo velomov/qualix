@@ -32,7 +32,7 @@ def _build_database_url() -> URL:
 def postgres_url():
     """The test server's URL; the tests are skipped when it is unreachable (docker compose up)."""
     try:
-        import psycopg  # noqa: F401
+        import psycopg  # noqa: F401  (driver presence check)
     except ImportError:
         pytest.skip("psycopg is not installed (pip install qualix[postgresql])")
     url = _build_database_url()

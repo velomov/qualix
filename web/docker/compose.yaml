@@ -29,6 +29,9 @@ services:
       QUALIX_WEB_AUTH: ${QUALIX_WEB_AUTH:-local}
       QUALIX_WEB_MAX_CONCURRENT_RUNS: ${QUALIX_WEB_MAX_CONCURRENT_RUNS:-2}
       QUALIX_WEB_GIT_COMMIT: ${QUALIX_WEB_GIT_COMMIT:-false}
+      # Login cookie only over HTTPS (browsers also accept it on http://localhost). Set false
+      # only to use plain http from other machines on a trusted network.
+      QUALIX_WEB_COOKIE_SECURE: ${QUALIX_WEB_COOKIE_SECURE:-true}
       QUALIX_WEB_PROXY_ROLES: ${QUALIX_WEB_PROXY_ROLES:-}
       QUALIX_WEB_TRUSTED_PROXIES: ${QUALIX_WEB_TRUSTED_PROXIES:-127.0.0.1,::1}
       QUALIX_REPORT_DB: ${QUALIX_REPORT_DB:-}

@@ -60,3 +60,11 @@ def build_schema(app: QualixApp) -> Dict[str, Any]:
     schema["$schema"] = "https://json-schema.org/draft/2020-12/schema"
     schema["title"] = "Qualix configuration"
     return schema
+
+
+def event_schema() -> Dict[str, Any]:
+    from qualix.reports.events import Event
+
+    schema = Event.model_json_schema()
+    schema["$schema"] = "https://json-schema.org/draft/2020-12/schema"
+    return schema

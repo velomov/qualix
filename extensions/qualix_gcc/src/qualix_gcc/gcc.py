@@ -14,8 +14,10 @@ import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from qualix.plugins.build import BuildDiagnosticsParseAction
-from qualix.reports.build import BUILD_DIAGNOSTICS, make_build_diagnostic, make_build_run
+from pydantic import Field
+
+from qualix.api import BuildDiagnosticsParser, BuildOptions
+from qualix.api.records import BUILD_DIAGNOSTICS, make_build_diagnostic, make_build_run
 
 DEFAULT_REPORT_PATTERN = "**/*.diag.json"
 DEFAULT_TARGET_PATTERN = r"CMakeFiles/([^/]+)\.dir/"
@@ -58,17 +60,22 @@ def parse_gcc_json(
     return records
 
 
-class GccParseAction(BuildDiagnosticsParseAction):
-    """``gcc:parse`` - load GCC ``-fdiagnostics-format=json`` files (optionally running the
-    build through ``command`` first) as ``build_diagnostics`` events."""
+class GccOptions(BuildOptions):
+    target_pattern: Optional[str] = Field(
+        default=DEFAULT_TARGET_PATTERN,
+        description="Regex on each file's path; group 1 is the build target (empty: none)",
+    )
+    tool_version: Optional[str] = Field(default=None, description="GCC version (not in its JSON)")
 
-    default_report_pattern = DEFAULT_REPORT_PATTERN
+
+class GccParser(BuildDiagnosticsParser):
+    """GCC ``-fdiagnostics-format=json`` files (one per compilation)."""
+
+    name = "gcc"
+    description = "GCC -fdiagnostics-format=json diagnostics"
     tool_name = "gcc"
+    Options = GccOptions
+    default_files = [DEFAULT_REPORT_PATTERN]
 
-    @property
-    def plugin_type(self) -> str:
-        return "gcc:parse"
-
-    def parse_report(self, path: str) -> List[Dict[str, Any]]:
-        pattern = self.config.get("target_pattern", DEFAULT_TARGET_PATTERN)
-        return parse_gcc_json(path, pattern, self.config.get("tool_version"))
+    def parse_report(self, path: str, options: GccOptions) -> List[Dict[str, Any]]:
+        return parse_gcc_json(path, options.target_pattern, options.tool_version)

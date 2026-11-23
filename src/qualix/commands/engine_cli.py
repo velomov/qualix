@@ -24,7 +24,8 @@ from qualix.engine import (
     open_sinks,
     select,
 )
-from qualix.engine.run import publish_only
+from qualix.engine.lock import DirectoryLocks, LockError
+from qualix.engine.run import executed_directories, publish_only
 
 console = Console()
 
@@ -41,6 +42,21 @@ class ConsoleReporter(Reporter):
     def task_started(self, task: Task) -> None:
         console.print(f"[dim]▶ {escape(task.id)}[/dim]")
 
+    def sink_started(self, name: str) -> None:
+        console.print(f"[cyan]Publishing {escape(name)}…[/cyan]")
+
+    def sink_message(self, name: str, message: str) -> None:
+        console.print(f"  [dim]{escape(name)}: {escape(message)}[/dim]")
+
+    def sink_finished(self, name: str, seconds: float, error) -> None:
+        if error:
+            console.print(f"[red]✗ {escape(name)} failed after {seconds:.1f}s: {escape(error)}[/red]")
+        else:
+            console.print(f"[green]✓ {escape(name)}[/green] [dim]{seconds:.1f}s[/dim]")
+
+    def message(self, text: str) -> None:
+        console.print(f"[yellow]{escape(text)}[/yellow]")
+
     def task_finished(self, task: Task, outcome: TaskOutcome, tail: Sequence[str]) -> None:
         self.done += 1
         mark, color = STYLE.get(outcome.status, ("?", "white"))
@@ -53,10 +69,14 @@ class ConsoleReporter(Reporter):
             details.append(f"{outcome.records} records → {outcome.events} event(s)")
         if outcome.message:
             details.append(outcome.message)
+        if outcome.gate_failures and outcome.status == "success":
+            mark, color = "✗", "yellow" if outcome.allow_failure else "red"
         console.print(
             f"[{color}]{mark} [{self.done}/{self.total}] {escape(task.id)}[/{color}]"
             f"  [dim]{escape(' · '.join(details))}[/dim]"
         )
+        for failure in outcome.gate_failures:
+            console.print(f"    [{color}]{escape(failure)}[/{color}]")
         if tail and outcome.status in ("failed", "error"):
             for line in list(tail)[-self.tail_lines:]:
                 console.print(f"    [dim]{escape(line)}[/dim]")
@@ -68,7 +88,8 @@ def _open(config: Optional[str], profile: Optional[List[str]]):
     from qualix.engine import find_config
 
     try:
-        return open_project(find_config(config), profile or [])
+        return open_project(find_config(config), profile or [],
+                            warn=lambda message: console.print(f"[yellow]{escape(message)}[/yellow]"))
     except ConfigError as exc:
         console.print(f"[red]{escape(str(exc))}[/red]")
         raise typer.Exit(code=2)
@@ -77,7 +98,8 @@ def _open(config: Optional[str], profile: Optional[List[str]]):
 def run_command(config: Optional[str], selectors: Sequence[str], tags: Sequence[str],
                 profiles: Sequence[str], jobs: Optional[int], deps: bool, dry_run: bool,
                 fail_fast: bool, sinks: Optional[Sequence[str]], no_sinks: bool, verbose: bool,
-                execute: bool = True) -> None:
+                execute: bool = True, use_cache: bool = True, lock: bool = True,
+                wait: bool = False) -> None:
     project, app = _open(config, list(profiles))
     try:
         ids = select(project, selectors, tags, with_deps=deps)
@@ -97,7 +119,8 @@ def run_command(config: Optional[str], selectors: Sequence[str], tags: Sequence[
         for error in errors:
             console.print(f"[red]{escape(error)}[/red]")
         raise typer.Exit(code=2)
-    runner = Runner(project, app, {}, ConsoleReporter(len(ids)))
+    reporter = ConsoleReporter(len(ids))
+    runner = Runner(project, app, {}, reporter)
     try:
         runner.sinks = {} if no_sinks else open_sinks(project, app, runner.run_id,
                                                       list(sinks) if sinks else None)
@@ -108,8 +131,18 @@ def run_command(config: Optional[str], selectors: Sequence[str], tags: Sequence[
     profile_note = f", profile {', '.join(project.profiles)}" if project.profiles else ""
     console.print(f"[bold]{escape(project.name)}[/bold]: {len(ids)} task(s), {jobs} job(s)"
                   f"{profile_note}")
-    outcomes = runner.run(ids, RunOptions(jobs=jobs, execute=execute, fail_fast=fail_fast,
-                                          verbose=verbose))
+    locks = DirectoryLocks(executed_directories(project, ids) if (lock and execute) else [],
+                           f"{project.config_path}")
+    try:
+        locks.acquire(wait=wait, notify=reporter.message)
+    except LockError as exc:
+        console.print(f"[red]{escape(str(exc))}[/red]")
+        raise typer.Exit(code=2)
+    try:
+        outcomes = runner.run(ids, RunOptions(jobs=jobs, execute=execute, fail_fast=fail_fast,
+                                              verbose=verbose, use_cache=use_cache))
+    finally:
+        locks.release()
     sink_errors = runner.close_sinks()
     for error in sink_errors:
         console.print(f"[red]{escape(error)}[/red]")
@@ -126,6 +159,12 @@ def _print_summary(outcomes: Sequence[TaskOutcome]) -> None:
     for status, (_mark, color) in STYLE.items():
         if counts.get(status):
             parts.append(f"[{color}]{counts[status]} {status}[/{color}]")
+    gated = sum(1 for outcome in outcomes if outcome.gate_failures)
+    if gated:
+        parts.append(f"[red]{gated} with failed gates[/red]")
+    cached = sum(1 for outcome in outcomes if outcome.cached)
+    if cached:
+        parts.append(f"[dim]{cached} cached[/dim]")
     console.print("\n" + ", ".join(parts))
     failing = [o for o in outcomes if not o.ok]
     if failing:
@@ -202,9 +241,11 @@ def show_command(config: Optional[str], task_ids: Sequence[str], profiles: Seque
     print(yaml.safe_dump(shown, sort_keys=False, allow_unicode=True, width=1000), end="")
 
 
-def check_command(config: Optional[str], profiles: Sequence[str]) -> None:
+def check_command(config: Optional[str], profiles: Sequence[str], connect: bool = False) -> None:
     project, app = _open(config, list(profiles))
     errors, warnings = check(project, app)
+    if connect and not errors:
+        errors.extend(_check_connections(project, app))
     for warning in warnings:
         console.print(f"[yellow]warning: {escape(warning)}[/yellow]")
     for error in errors:
@@ -215,6 +256,28 @@ def check_command(config: Optional[str], profiles: Sequence[str]) -> None:
     console.print(f"[green]✓ {escape(str(project.config_path))} is valid[/green]: "
                   f"{len(components)} component(s), {len(project.tasks)} task(s), "
                   f"{len(project.sinks)} sink(s)")
+
+
+def _check_connections(project: Project, app) -> List[str]:
+    """Open every sink and read the history of each report store."""
+    try:
+        sinks = open_sinks(project, app, "check")
+    except Exception as exc:
+        return [f"sinks: {exc}"]
+    errors = []
+    for name, sink in sinks.items():
+        store = getattr(sink, "store", None)
+        if store is None:
+            continue
+        try:
+            count = len(store.load(project.name))
+            console.print(f"[green]✓ sink {escape(name)}: {count} event(s) stored[/green]")
+        except Exception as exc:
+            if "not found" in str(exc):
+                console.print(f"[green]✓ sink {escape(name)}: empty (created on first run)[/green]")
+            else:
+                errors.append(f"sink {name}: {exc}")
+    return errors
 
 
 def plugins_command(config: Optional[str]) -> None:
@@ -258,21 +321,19 @@ def plugins_command(config: Optional[str]) -> None:
 
 def publish_command(config: Optional[str], names: Sequence[str], profiles: Sequence[str]) -> None:
     project, app = _open(config, list(profiles))
+    reporter = ConsoleReporter(0)
     try:
         sinks = open_sinks(project, app, "publish", list(names) if names else None,
                            publish_only=True)
     except Exception as exc:
         console.print(f"[red]Cannot open sinks: {escape(str(exc))}[/red]")
         raise typer.Exit(code=2)
-    errors = publish_only(project, app, sinks)
-    for error in errors:
-        console.print(f"[red]{escape(error)}[/red]")
+    errors = publish_only(project, app, sinks, reporter)
     if errors:
         raise typer.Exit(code=1)
-    console.print(f"[green]Published: {', '.join(sinks) or 'nothing'}[/green]")
 
 
-def schema_command(config: Optional[str], output: Optional[str]) -> None:
+def schema_command(config: Optional[str], output: Optional[str], events: bool = False) -> None:
     from qualix.engine.config import find_config, load_spec
     from qualix.engine.plugins import load_plugins
     from qualix.engine.schema import build_schema
@@ -285,7 +346,12 @@ def schema_command(config: Optional[str], output: Optional[str]) -> None:
         references, base, autoload = spec.plugins, path.resolve().parent, spec.autoload_plugins
     except ConfigError:
         pass
-    text = json.dumps(build_schema(load_plugins(references, base, autoload)), indent=2)
+    if events:
+        from qualix.engine.schema import event_schema
+
+        text = json.dumps(event_schema(), indent=2)
+    else:
+        text = json.dumps(build_schema(load_plugins(references, base, autoload)), indent=2)
     if output:
         Path(output).write_text(text + "\n", encoding="utf-8")
         console.print(f"[green]Wrote {output}[/green]")
@@ -333,12 +399,73 @@ jobs = 4
 '''
 
 
+INIT_YAML = """# yaml-language-server: $schema=qualix.schema.json   (create it with: qualix schema -o qualix.schema.json)
+# Qualix configuration. Reference: docs/CONFIGURATION.md
+# Every task is just a command plus (optionally) report files to parse: use any build system,
+# test runner or language. Paths are relative to this file unless absolute.
+project: {project}
+
+vars: {{}}          # reuse anywhere as ${{name}}; ${{env:NAME}} / ${{env:NAME:-default}} read the environment
+
+defaults:          # applied to every task
+  timeout: 30m
+
+sinks:
+  history:         # where results go (JSON file or SQL URL such as "${{env:QUALIX_REPORT_DB}}")
+    use: store
+    target: .qualix/history.json
+
+# templates:       # reusable sets of tasks; components pick them with `use`
+#   make-c:
+#     tasks:
+#       build: {{run: make -j}}
+#       test:
+#         run: make test
+#         needs: [build]
+#         parse: {{with: junit, files: build/*.xml}}
+
+components: {{}}
+#   mylib:
+#     path: libs/mylib
+#     use: make-c
+#   backend:
+#     path: services/backend
+#     tasks:
+#       test:
+#         run: pytest --junitxml=${{out}}/junit.xml
+#         ok_exit_codes: [0, 1]
+#         parse: {{with: junit, files: "${{out}}/junit.xml"}}
+#   engine:
+#     path: engine
+#     tasks:
+#       test: {{run: cargo test}}
+
+# gates:           # fail the run on quality limits
+#   - {{report_type: unit_test, metric: tests.failed, max: 0}}
+#   - {{report_type: coverage, metric: summary.line_percent, min: 80}}
+
+profiles:
+  ci:              # qualix run --profile ci
+    jobs: 4
+"""
+
+
 def init_command(path: str, project: Optional[str], force: bool) -> None:
     target = Path(path)
     if target.exists() and not force:
         console.print(f"[red]{target} already exists (use --force to overwrite)[/red]")
         raise typer.Exit(code=1)
     name = project or Path.cwd().name
-    target.write_text(INIT_TEMPLATE.format(project=name), encoding="utf-8")
+    suffix = target.suffix.lower()
+    if suffix in (".yaml", ".yml"):
+        text = INIT_YAML.format(project=name)
+    elif suffix == ".toml":
+        text = INIT_TEMPLATE.format(project=name)
+    else:
+        from qualix.engine.migrate import dump
+
+        text = dump({"project": name, "sinks": {"history": {
+            "use": "store", "target": ".qualix/history.json"}}, "components": {}}, target)
+    target.write_text(text, encoding="utf-8")
     console.print(f"[green]Created {target}[/green]. Next: edit it, then 'qualix check' and "
                   f"'qualix run --dry-run'.")

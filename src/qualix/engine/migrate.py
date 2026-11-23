@@ -21,6 +21,29 @@ from collections import Counter
 from pathlib import Path, PurePosixPath
 from typing import Any, Dict, List, Optional, Tuple
 
+def read_legacy(path: Path) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    """A previous-format file and the settings of its ``extension_config_file`` (trusted Python
+    executed only when the JSON names it, as the previous format did)."""
+    import runpy
+    from types import ModuleType
+
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError("Qualix configuration must be a JSON object")
+    filename = data.get("extension_config_file")
+    if not filename:
+        return data, {}
+    python_path = (Path(path).resolve().parent / filename).resolve()
+    if python_path.suffix != ".py" or not python_path.is_file():
+        raise ValueError(f"Extension configuration is not a Python file: {python_path}")
+    namespace = runpy.run_path(str(python_path))
+    settings = {
+        key: value for key, value in namespace.items()
+        if not key.startswith("_") and not isinstance(value, ModuleType) and not callable(value)
+    }
+    return data, settings
+
+
 CORE_KEYS = {
     "command", "working_directory", "output_directory", "report_pattern", "timeout",
     "environment", "append_report_file", "aggregate_report_file", "report_store_url",

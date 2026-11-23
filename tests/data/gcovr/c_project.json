@@ -1,0 +1,20 @@
+{
+  "gcovr/format_version": "0.6",
+  "files": [
+    {
+      "file": "src/util.c",
+      "functions": [
+        {"name": "util_add", "lineno": 3, "execution_count": 4},
+        {"name": "util_unused", "lineno": 8, "execution_count": 0}
+      ],
+      "lines": [
+        {"line_number": 3, "function_name": "util_add", "count": 4, "branches": []},
+        {"line_number": 4, "function_name": "util_add", "count": 4,
+         "branches": [{"count": 4, "fallthrough": true}, {"count": 0, "fallthrough": false}]},
+        {"line_number": 5, "function_name": "util_add", "count": 4, "branches": []},
+        {"line_number": 8, "function_name": "util_unused", "count": 0, "branches": []},
+        {"line_number": 9, "function_name": "util_unused", "count": 0, "branches": []}
+      ]
+    }
+  ]
+}

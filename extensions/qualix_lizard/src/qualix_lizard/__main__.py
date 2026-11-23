@@ -11,7 +11,7 @@ import json
 import sys
 from pathlib import Path
 
-from qualix_lizard.lizard_actions import DEFAULT_REPORT, analyze
+from qualix_lizard.metrics import DEFAULT_REPORT, analyze
 
 
 def main(argv=None) -> int:

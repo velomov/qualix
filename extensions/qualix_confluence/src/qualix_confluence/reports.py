@@ -7,8 +7,7 @@ from typing import Dict, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from qualix.reports.analysis import ANALYSIS_REPORT_TYPES
-from qualix.reports.build import BUILD_REPORT_TYPES
+RENDERED_REPORT_TYPES = ("unit_test", "coverage")
 
 
 class TestCounts(BaseModel):
@@ -97,16 +96,15 @@ class ReportFile(BaseModel):
 
 
 def rendered(item: dict) -> bool:
-    """Whether the dashboard renders this raw event. Static-analysis, complexity and build
-    (compiler diagnostics, dependencies) events share the store but are analysed in BI tools, so
-    they are skipped here. Any other report type is
-    kept, so a corrupt or unknown event still fails validation explicitly."""
+    """Whether the dashboard renders this raw event: unit tests and coverage (and their blocked
+    events). Every other report type (static analysis, complexity, build, or any type added by a
+    plugin) shares the store but is analysed in BI tools, so it is skipped here."""
     if not isinstance(item, dict):
         return True
     report_type = item.get("report_type")
     if report_type == "blocked":
         report_type = (item.get("data") or {}).get("blocked_report_type")
-    return report_type not in ANALYSIS_REPORT_TYPES + BUILD_REPORT_TYPES
+    return report_type in RENDERED_REPORT_TYPES
 
 
 def load_reports(path: str, project: str) -> List[ReportEvent]:

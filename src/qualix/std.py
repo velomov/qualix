@@ -145,9 +145,13 @@ class StoreSink(Sink):
 
     def __init__(self, options: StoreOptions, ctx) -> None:
         super().__init__(options, ctx)
-        from qualix.reports.store import open_store
+        from qualix.reports.store import SqlReportStore, open_store
 
         self.store = open_store(options.target, str(ctx.archive_dir))
+        if isinstance(self.store, SqlReportStore):
+            # Connect now: an unreachable database fails the run before any task starts
+            # instead of after the other sinks already stored the first event.
+            self.store._ensure_schema()
 
     def write(self, event: Event, records: Sequence[Record]) -> None:
         self.store.append(event)

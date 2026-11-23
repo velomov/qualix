@@ -15,8 +15,10 @@ the node ``label`` is the module name (falls back to the node id).
 
 from typing import Any, Dict, List, Mapping, Optional
 
-from qualix.plugins.build import DependencyGraphParseAction
-from qualix.reports.build import (
+from pydantic import Field
+
+from qualix.api import DependencyGraphParser, Options
+from qualix.api.records import (
     DEPENDENCIES,
     make_build_run,
     make_dependency_edge,
@@ -90,21 +92,26 @@ def parse_dot(
     return records
 
 
-class GraphvizParseAction(DependencyGraphParseAction):
-    """``graphviz:parse`` - load a DOT dependency graph (e.g. ``cmake --graphviz``) as a
-    ``dependencies`` event. Config: ``node_kinds`` ({shape: kind}), ``edge_scopes``
-    ({style: scope}), ``tool`` (name stored in the tables, default ``cmake-graphviz``)."""
+class GraphvizOptions(Options):
+    tool: str = Field(default="cmake-graphviz", description="Producer name stored in the tables")
+    node_kinds: Optional[Dict[str, str]] = Field(
+        default=None,
+        description="{shape: kind}; default: cmake --graphviz shapes (egg = executable, ...)",
+    )
+    edge_scopes: Optional[Dict[str, str]] = Field(
+        default=None,
+        description="{style: scope}; default: cmake --graphviz (dotted = private, dashed = interface)",
+    )
 
-    default_report_pattern = "*.dot"
 
-    @property
-    def plugin_type(self) -> str:
-        return "graphviz:parse"
+class GraphvizParser(DependencyGraphParser):
+    """A DOT dependency graph (e.g. ``cmake --graphviz=deps.dot``)."""
 
-    def parse_report(self, path: str) -> List[Dict[str, Any]]:
-        return parse_dot(
-            path,
-            node_kinds=self.config.get("node_kinds"),
-            edge_scopes=self.config.get("edge_scopes"),
-            tool=self.config.get("tool") or "cmake-graphviz",
-        )
+    name = "graphviz"
+    description = "DOT dependency graphs (cmake --graphviz, ...)"
+    Options = GraphvizOptions
+    default_files = ["*.dot"]
+
+    def parse_report(self, path: str, options: GraphvizOptions) -> List[Dict[str, Any]]:
+        return parse_dot(path, node_kinds=options.node_kinds, edge_scopes=options.edge_scopes,
+                         tool=options.tool)

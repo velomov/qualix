@@ -1,0 +1,27 @@
+{
+  "gcovr/format_version": "0.6",
+  "files": [
+    {
+      "file": "lib/shape.cpp",
+      "functions": [
+        {"name": "_ZN5Shape4areaEv", "demangled_name": "Shape::area()", "lineno": 10, "execution_count": 2},
+        {"name": "_ZN5Shape5scaleEd", "demangled_name": "Shape::scale(double)", "lineno": 20, "execution_count": 1}
+      ],
+      "lines": [
+        {"line_number": 10, "function_name": "Shape::area()", "count": 2, "branches": []},
+        {"line_number": 11, "function_name": "Shape::area()", "count": 2,
+         "branches": [{"count": 1}, {"count": 1}]},
+        {"line_number": 20, "function_name": "Shape::scale(double)", "count": 1, "branches": []},
+        {"line_number": 21, "function_name": "Shape::scale(double)", "count": 0,
+         "branches": [{"count": 0}, {"count": 1}]}
+      ]
+    },
+    {
+      "file": "lib/shape.h",
+      "lines_total": 10, "lines_covered": 5, "line_coverage": 50.0,
+      "branches_total": 0, "branches_covered": 0, "branch_coverage": 0.0,
+      "functions_total": 1, "functions_covered": 1, "function_rate": 1.0,
+      "functions": [], "lines": []
+    }
+  ]
+}

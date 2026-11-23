@@ -1,0 +1,14 @@
+{
+  "gcovr/format_version": "0.1",
+  "files": [
+    {
+      "file": "src/old.c",
+      "lines": [
+        {"line_number": 1, "function_name": "main", "count": 1, "branches": [{"count": 1}, {"count": 0}]},
+        {"line_number": 2, "function_name": "main", "count": 1, "branches": []},
+        {"line_number": 7, "function_name": "helper", "count": 0, "branches": []},
+        {"line_number": 8, "count": 0, "branches": []}
+      ]
+    }
+  ]
+}

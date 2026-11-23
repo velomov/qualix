@@ -117,6 +117,15 @@ class TaskSpec(_Strict):
     sinks: Optional[List[str]] = Field(
         default=None, description="Restrict the sinks receiving this task's events"
     )
+    cache: bool = Field(
+        default=False,
+        description="Skip the command when nothing changed since its last success (reports are "
+        "still parsed and published). Changes are detected from 'inputs', else from git",
+    )
+    inputs: List[str] = Field(
+        default_factory=list,
+        description="Globs (relative to cwd) whose content decides whether a cached task reruns",
+    )
     vars: Dict[str, Any] = Field(default_factory=dict)
     metadata: Dict[str, Any] = Field(default_factory=dict)
 
@@ -162,10 +171,51 @@ class SinkSpec(BaseModel):
 
     use: Optional[str] = Field(default=None, description="Sink type (default: the entry's name)")
     enabled: bool = True
+    when: Literal["run", "manual"] = Field(
+        default="run",
+        description="'run': publish at the end of every run that produced events; 'manual': "
+        "only with 'qualix publish'",
+    )
 
     @property
     def options(self) -> Dict[str, Any]:
         return dict(self.model_extra or {})
+
+
+class GateSpec(_Strict):
+    """A quality gate: a number of an event's data compared with a limit or with the previous
+    event of the same component/module."""
+
+    name: Optional[str] = None
+    report_type: str = Field(description="Events checked, e.g. 'coverage', 'unit_test'")
+    metric: str = Field(description="Dotted path in the event data, e.g. 'summary.line_percent', "
+                        "'tests.failed', 'findings_summary.error'")
+    min: Optional[float] = None
+    max: Optional[float] = None
+    max_increase: Optional[float] = Field(
+        default=None, description="Largest allowed increase over the previous event (regression)"
+    )
+    max_decrease: Optional[float] = Field(
+        default=None, description="Largest allowed decrease from the previous event"
+    )
+    tasks: List[str] = Field(default_factory=lambda: ["*"], description="Task id globs checked")
+    level: Literal["error", "warning"] = Field(
+        default="error", description="'warning' reports without failing the run"
+    )
+
+    @property
+    def label(self) -> str:
+        return self.name or f"{self.report_type}.{self.metric}"
+
+
+class HooksSpec(_Strict):
+    """Commands run by the core (environment: QUALIX_PROJECT, QUALIX_RUN_ID, QUALIX_TASK,
+    QUALIX_STATUS, QUALIX_MESSAGE, QUALIX_FAILED, QUALIX_SUMMARY). Their failures only warn."""
+
+    on_task_end: Optional[Union[str, List[str]]] = None
+    on_task_failed: Optional[Union[str, List[str]]] = None
+    on_run_end: Optional[Union[str, List[str]]] = None
+    timeout: Optional[Union[int, float, str]] = "5m"
 
 
 class ProjectSpec(_Strict):
@@ -197,6 +247,8 @@ class ProjectSpec(_Strict):
     profiles: Dict[str, Dict[str, Any]] = Field(
         default_factory=dict, description="Overlays selected with --profile"
     )
+    gates: List[GateSpec] = Field(default_factory=list, description="Quality gates")
+    hooks: HooksSpec = Field(default_factory=HooksSpec)
     jobs: int = Field(default=1, ge=1, description="Tasks run at the same time")
     archive_dir: str = Field(
         default=".qualix", description="Logs, ${out} directories and raw report snapshots"

@@ -1,5 +1,5 @@
-"""Qualix - Testing and Quality Management Tool."""
+"""Qualix - run quality tasks, parse their reports and publish the results."""
 
-__version__ = "0.1.0"
-__author__ = "Development Team"
-__all__ = ["cli", "core", "db", "plugins", "services", "utils"]
+from qualix.version import __version__, __version_info__
+
+__all__ = ["__version__", "__version_info__"]

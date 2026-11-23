@@ -1,13 +1,2 @@
-"""Aggregated report event storage."""
-
-from qualix.reports.store import (  # noqa: F401
-    JsonReportStore,
-    ReportCodeMetricRow,
-    ReportEventRow,
-    ReportFindingRow,
-    ReportStore,
-    ReportStoreError,
-    ReportTestCaseRow,
-    SqlReportStore,
-    open_store,
-)
+"""The shared report data model: records (``analysis``, ``build``), events (``events``) and the
+history stores (``store``, imported on demand because it needs SQLAlchemy)."""

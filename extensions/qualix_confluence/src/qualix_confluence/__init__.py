@@ -2,44 +2,37 @@
 
 import hashlib
 import json
+import warnings
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from pydantic import model_validator
 
 from qualix.api import Sink
-from qualix.plugins.base import Extension, get_extension_registry
 
 from .attachments import collect_reports
-from .config_models import EXTENSION_METADATA, ConfluencePublishConfig
+from .config_models import ConfluencePublishConfig
 from .publisher import ConfluenceClient
 from .render import daily, history, overview, raw_reports, status_overview, summary
 from .reports import ReportEvent, load_reports, load_store
 
 
-class ConfluencePublishAction(Extension):
-    execute_on_run = True
+class DashboardPublisher:
+    """Builds the dashboard and component pages from the report history and publishes them."""
 
-    @property
-    def plugin_type(self) -> str:
-        return "confluence:publish"
+    def __init__(self, config: ConfluencePublishConfig,
+                 progress: Optional[Callable[[str], None]] = None) -> None:
+        self.config = config
+        self.progress = progress or (lambda message: None)
 
-    def validate_config(self) -> bool:
-        self.resolved_config()
-        return True
+    def publish(self) -> Dict[str, Any]:
+        """Render every page and publish it (or only write it with ``preview``)."""
+        with warnings.catch_warnings():  # matplotlib import noise (e.g. duplicated mpl_toolkits)
+            warnings.simplefilter("ignore", UserWarning)
+            from .chart import dashboard_png, evolution_png, status_png
 
-    def resolved_config(self) -> ConfluencePublishConfig:
-        options = {
-            field: self.extension_settings["confluence_" + field]
-            for field in ConfluencePublishConfig.model_fields
-            if "confluence_" + field in self.extension_settings
-        }
-        return ConfluencePublishConfig.model_validate({**options, **self.config})
-
-    def execute(self, working_dir: str, output_dir: str) -> Dict[str, Any]:
-        from .chart import dashboard_png, evolution_png, status_png  # matplotlib: only when used
-
-        config = self.resolved_config()
+        config = self.config
+        progress = self.progress
         if config.report_store_url:
             events = load_store(config.report_store_url, config.project)
         else:
@@ -109,6 +102,7 @@ class ConfluencePublishAction(Extension):
         )
         for kind, chart in dashboard_charts.items():
             (directory / f"{kind}.png").write_bytes(chart["content"])
+        progress(f"{len(bodies)} component page(s) rendered in {directory}")
         if config.preview:
             return {"status": "success", "preview": True, "output_directory": str(directory)}
 
@@ -124,7 +118,8 @@ class ConfluencePublishAction(Extension):
                 client.attach(dashboard["id"], chart) for chart in dashboard_charts.values()
             ]
         pages = []
-        for component, body in bodies.items():
+        progress("dashboard page published")
+        for index, (component, body) in enumerate(bodies.items(), start=1):
             page = client.store(titles[component], body, dashboard["id"])
             page_attachments = []
             if component in charts:
@@ -134,13 +129,10 @@ class ConfluencePublishAction(Extension):
             if page_attachments:
                 page["attachments"] = page_attachments
             pages.append(page)
+            progress(f"page {index}/{len(bodies)} published: {component}")
         result = {"status": "success", "pages": [dashboard] + pages}
         (directory / "publication.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
         return result
-
-    def parse_results(self, output_dir: str) -> List[Dict[str, Any]]:
-        return []
-
 
 class ConfluenceSinkOptions(ConfluencePublishConfig):
     """Sink form: the project, report source and raw reports default to the run's."""
@@ -188,19 +180,13 @@ class ConfluenceSink(Sink):
     def close(self, outcomes) -> None:
         if not self.events and not self.ctx.publish_only:
             return
-        action = ConfluencePublishAction("confluence", self.config())
-        action.execute(".", str(self.ctx.archive_dir))
+        config = ConfluencePublishConfig.model_validate(self.config())
+        DashboardPublisher(config, self.ctx.log).publish()
 
 
-def setup(registry=None):
-    registry = registry or get_extension_registry()
-    registry.register_action("confluence", "publish", ConfluencePublishAction)
-    if hasattr(registry, "add_sink"):  # qualix.api.QualixApp
-        registry.add_sink(ConfluenceSink)
-    return {"version": "0.2.0", "api_version": 1, "parallel_read_safe": False}
+def setup(app):
+    app.add_sink(ConfluenceSink)
+    return {"version": "0.3.0", "api_version": 1}
 
 
-__all__ = [
-    "setup", "ConfluencePublishAction", "ConfluencePublishConfig", "ConfluenceSink",
-    "EXTENSION_METADATA",
-]
+__all__ = ["setup", "ConfluenceSink", "ConfluencePublishConfig", "DashboardPublisher"]

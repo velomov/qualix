@@ -13,7 +13,7 @@ from typing import Any, Dict, Mapping, Optional, Sequence
 
 from pydantic import Field
 
-from qualix.api import Event, Options, QualixApp, Record, ReportType, Sink, TaskOutcome
+from qualix.api import Event, Options, QualixApp, Record, ReportType, Sink, TaskOutcome, ui
 from qualix.reports import analysis, build
 
 
@@ -132,7 +132,8 @@ class FunctionReportType(ReportType):
 class StoreOptions(Options):
     target: str = Field(
         description="JSON file path (relative to the config file) or SQLAlchemy URL, "
-        "e.g. 'reports/events.json' or '${env:QUALIX_REPORT_DB}'"
+        "e.g. 'reports/events.json' or '${env:QUALIX_REPORT_DB}'",
+        json_schema_extra=ui(placeholder=".qualix/history.json"),
     )
 
 
@@ -141,6 +142,11 @@ class StoreSink(Sink):
 
     name = "store"
     description = "Report history: JSON file or SQL database (SQLite, PostgreSQL, MariaDB...)"
+    title = "Report history"
+    category = "publish"
+    icon = "database"
+    examples = [{"use": "store", "target": ".qualix/history.json"},
+                {"use": "store", "target": "${env:QUALIX_REPORT_DB}"}]
     Options = StoreOptions
 
     def __init__(self, options: StoreOptions, ctx) -> None:
@@ -158,7 +164,8 @@ class StoreSink(Sink):
 
 
 class RecordsOptions(Options):
-    path: str = Field(description="JSON Lines file receiving every parsed record")
+    path: str = Field(description="JSON Lines file receiving every parsed record",
+                      json_schema_extra=ui(format="path"))
 
 
 class RecordsSink(Sink):
@@ -166,6 +173,10 @@ class RecordsSink(Sink):
 
     name = "records"
     description = "Full parsed records as JSON Lines"
+    title = "Parsed records"
+    category = "publish"
+    icon = "file-text"
+    examples = [{"use": "records", "path": ".qualix/records.jsonl"}]
     Options = RecordsOptions
 
     def __init__(self, options: RecordsOptions, ctx) -> None:
@@ -183,7 +194,8 @@ class RecordsSink(Sink):
 
 
 class SummaryOptions(Options):
-    path: str = Field(description="JSON file with the outcome of every task of the last run")
+    path: str = Field(description="JSON file with the outcome of every task of the last run",
+                      json_schema_extra=ui(format="path"))
 
 
 class SummarySink(Sink):
@@ -191,6 +203,10 @@ class SummarySink(Sink):
 
     name = "summary"
     description = "Outcome of every task of the run as JSON"
+    title = "Run summary"
+    category = "publish"
+    icon = "list-check"
+    examples = [{"use": "summary", "path": ".qualix/summary.json"}]
     Options = SummaryOptions
 
     def close(self, outcomes: Sequence[TaskOutcome]) -> None:

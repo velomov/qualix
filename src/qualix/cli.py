@@ -41,6 +41,17 @@ def run(
     sink: Optional[List[str]] = typer.Option(None, "--sink", help="Only these sinks (repeatable)"),
     no_sinks: bool = typer.Option(False, "--no-sinks", help="Do not publish anything"),
     no_cache: bool = typer.Option(False, "--no-cache", help="Run cached tasks even if unchanged"),
+    downstream: bool = typer.Option(
+        False, "--downstream", help="Also run every task depending on the selected ones"),
+    reuse: bool = typer.Option(
+        False, "--reuse",
+        help="Skip dependencies (not the selected tasks) that succeeded in an earlier run and "
+        "did not change since"),
+    reuse_from: Optional[str] = typer.Option(
+        None, "--reuse-from", help="Like --reuse, but only results of this run id"),
+    output: str = typer.Option(
+        "text", "--format", "-f", help="text, or jsonl (protocol messages on stdout)"),
+    run_id: Optional[str] = typer.Option(None, "--run-id", help="Run id (default: generated)"),
     wait: bool = typer.Option(False, "--wait", help="Wait for other runs using the same directories"),
     no_lock: bool = typer.Option(False, "--no-lock", help="Do not lock working directories"),
     verbose: bool = typer.Option(False, "--verbose", "-v", help="Print every task's full output"),
@@ -50,7 +61,8 @@ def run(
 
     run_command(config, selectors or [], tag or [], profile or [], jobs, not no_deps, dry_run,
                 fail_fast, sink, no_sinks, verbose, use_cache=not no_cache, lock=not no_lock,
-                wait=wait)
+                wait=wait, output=output, run_id=run_id, downstream=downstream,
+                reuse=reuse_from or ("any" if reuse else None))
 
 
 @app.command("parse")
@@ -61,12 +73,14 @@ def parse_reports(
     profile: Optional[List[str]] = PROFILE_OPTION,
     sink: Optional[List[str]] = typer.Option(None, "--sink", help="Only these sinks"),
     no_sinks: bool = typer.Option(False, "--no-sinks", help="Parse only, publish nothing"),
+    output: str = typer.Option("text", "--format", "-f", help="text or jsonl"),
+    run_id: Optional[str] = typer.Option(None, "--run-id", help="Run id (default: generated)"),
 ) -> None:
     """Parse the existing reports of tasks without running their commands."""
     from qualix.commands.engine_cli import run_command
 
     run_command(config, selectors or [], tag or [], profile or [], None, False, False, False,
-                sink, no_sinks, False, execute=False, lock=False)
+                sink, no_sinks, False, execute=False, lock=False, output=output, run_id=run_id)
 
 
 @app.command("list")
@@ -75,11 +89,30 @@ def list_tasks(
     config: Optional[str] = CONFIG_OPTION,
     tag: Optional[List[str]] = TAG_OPTION,
     profile: Optional[List[str]] = PROFILE_OPTION,
+    output: str = typer.Option("text", "--format", "-f", help="text or json"),
 ) -> None:
     """List tasks with their command, parser, needs and tags."""
-    from qualix.commands.engine_cli import list_command
+    from qualix.commands.engine_cli import list_command, list_json
 
-    list_command(config, selectors or [], tag or [], profile or [])
+    if output == "json":
+        list_json(config, selectors or [], tag or [], profile or [])
+    else:
+        list_command(config, selectors or [], tag or [], profile or [])
+
+
+@app.command()
+def graph(
+    selectors: Optional[List[str]] = typer.Argument(
+        None, help="Only these tasks and their needs (as for 'run'). Default: all"),
+    config: Optional[str] = CONFIG_OPTION,
+    tag: Optional[List[str]] = TAG_OPTION,
+    profile: Optional[List[str]] = PROFILE_OPTION,
+    output: str = typer.Option("json", "--format", "-f", help="json, dot or mermaid"),
+) -> None:
+    """The task graph (needs and after) as JSON, Graphviz DOT or Mermaid."""
+    from qualix.commands.engine_cli import graph_command
+
+    graph_command(config, selectors or [], tag or [], profile or [], output)
 
 
 @app.command()
@@ -88,11 +121,14 @@ def show(
     config: Optional[str] = CONFIG_OPTION,
     profile: Optional[List[str]] = PROFILE_OPTION,
     as_json: bool = typer.Option(False, "--json", help="JSON instead of YAML"),
+    output: str = typer.Option("yaml", "--format", "-f", help="yaml or json"),
+    provenance: bool = typer.Option(
+        False, "--provenance", help="Also show where each field was set (template, component...)"),
 ) -> None:
     """Show tasks fully resolved (templates, defaults and variables applied)."""
     from qualix.commands.engine_cli import show_command
 
-    show_command(config, tasks, profile or [], as_json)
+    show_command(config, tasks, profile or [], as_json or output == "json", provenance)
 
 
 @app.command()
@@ -100,11 +136,15 @@ def check(
     config: Optional[str] = CONFIG_OPTION,
     profile: Optional[List[str]] = PROFILE_OPTION,
     connect: bool = typer.Option(False, "--connect", help="Also open the sinks and report stores"),
+    output: str = typer.Option("text", "--format", "-f", help="text or json"),
 ) -> None:
     """Validate the configuration, plugin options, gates and sinks without running anything."""
-    from qualix.commands.engine_cli import check_command
+    from qualix.commands.engine_cli import check_command, check_json
 
-    check_command(config, profile or [], connect)
+    if output == "json":
+        check_json(config, profile or [], connect)
+    else:
+        check_command(config, profile or [], connect)
 
 
 @app.command(hidden=True)
@@ -116,11 +156,17 @@ def validate(config: Optional[str] = CONFIG_OPTION) -> None:
 
 
 @app.command()
-def plugins(config: Optional[str] = CONFIG_OPTION) -> None:
-    """List plugins, parsers, sinks, report types and templates."""
-    from qualix.commands.engine_cli import plugins_command
+def plugins(
+    config: Optional[str] = CONFIG_OPTION,
+    output: str = typer.Option("text", "--format", "-f", help="text or json"),
+) -> None:
+    """List plugins, parsers, sinks, report types and templates (json: with option schemas)."""
+    from qualix.commands.engine_cli import plugins_command, plugins_json
 
-    plugins_command(config)
+    if output == "json":
+        plugins_json(config)
+    else:
+        plugins_command(config)
 
 
 @app.command()
@@ -140,10 +186,24 @@ def schema(
     config: Optional[str] = CONFIG_OPTION,
     output: Optional[str] = typer.Option(None, "--output", "-o", help="Write to this file"),
     events: bool = typer.Option(False, "--events", help="Schema of the events instead"),
+    protocol: bool = typer.Option(
+        False, "--protocol", help="Schema of the 'run --format jsonl' messages instead"),
 ) -> None:
-    """JSON Schema of the configuration (with every loaded plugin's options) or of the events."""
+    """JSON Schema of the configuration (with every loaded plugin's options), of the events or of
+    the CLI protocol."""
     from qualix.commands.engine_cli import schema_command
 
+    if protocol:
+        import json
+
+        from qualix.engine.protocol import protocol_schema
+
+        text = json.dumps(protocol_schema(), indent=2)
+        if output:
+            Path(output).write_text(text + "\n", encoding="utf-8")
+        else:
+            print(text)
+        return
     schema_command(config, output, events)
 
 

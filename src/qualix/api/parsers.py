@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Optional
 
 from pydantic import Field
 
-from qualix.api import Context, Options, Parser
+from qualix.api import Context, Options, Parser, ui
 from qualix.reports import analysis, build
 
 
@@ -35,9 +35,11 @@ class ReportParser(Parser):
 
 class FindingsOptions(Options):
     source_root: Optional[str] = Field(
-        default=None, description="Stored paths are relative to it (default: the git work tree)"
+        default=None, description="Stored paths are relative to it (default: the git work tree)",
+        json_schema_extra=ui(format="path", group="Paths", advanced=True),
     )
-    exclude_rules: List[str] = Field(default_factory=list, description="Rule ids to drop")
+    exclude_rules: List[str] = Field(default_factory=list, description="Rule ids to drop",
+                                     json_schema_extra=ui(widget="tags"))
 
 
 class FindingsParser(ReportParser):
@@ -54,12 +56,14 @@ class FindingsParser(ReportParser):
 
 class MetricsOptions(Options):
     source_root: Optional[str] = Field(
-        default=None, description="Stored paths are relative to it (default: the git work tree)"
+        default=None, description="Stored paths are relative to it (default: the git work tree)",
+        json_schema_extra=ui(format="path", group="Paths", advanced=True),
     )
     thresholds: Dict[str, int] = Field(
         default_factory=lambda: dict(analysis.DEFAULT_THRESHOLDS),
         description="Functions above any limit are flagged over_threshold "
                     "(cyclomatic_complexity, nloc, token_count, parameter_count)",
+        json_schema_extra=ui(widget="keyvalue"),
     )
 
 
@@ -77,14 +81,17 @@ class MetricsParser(ReportParser):
 
 class BuildOptions(Options):
     source_root: Optional[str] = Field(
-        default=None, description="Stored paths are relative to it (default: the git work tree)"
+        default=None, description="Stored paths are relative to it (default: the git work tree)",
+        json_schema_extra=ui(format="path", group="Paths", advanced=True),
     )
     path_map: Dict[str, str] = Field(
         default_factory=dict,
         description="{old_prefix: new_prefix} applied to paths, e.g. a Yocto WORKDIR -> the "
         "repository (longest prefix wins)",
+        json_schema_extra=ui(widget="keyvalue", group="Paths"),
     )
-    exclude_rules: List[str] = Field(default_factory=list, description="Warning options to drop")
+    exclude_rules: List[str] = Field(default_factory=list, description="Warning options to drop",
+                                     json_schema_extra=ui(widget="tags"))
 
 
 class BuildDiagnosticsParser(ReportParser):

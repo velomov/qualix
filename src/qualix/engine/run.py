@@ -20,7 +20,7 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Set, 
 from pydantic import ValidationError
 
 from qualix.api import Context, Event, PluginError, QualixApp, RunContext, Sink, TaskOutcome
-from qualix.engine.cache import TaskCache, fingerprint
+from qualix.engine.cache import TaskCache, fingerprint, reuse_key
 from qualix.engine.config import (
     ConfigError,
     Project,
@@ -69,6 +69,40 @@ def select(project: Project, selectors: Sequence[str] = (), tags: Sequence[str] 
                     chosen.add(dep)
                     stack.append(dep)
     return _topological(project, chosen)
+
+
+def plan(project: Project, selectors: Sequence[str] = (), tags: Sequence[str] = (),
+         mode: str = "deps") -> Tuple[List[str], Set[str]]:
+    """(task ids in execution order, explicitly selected ids).
+
+    ``mode``: ``deps`` adds the ``needs`` of the selected tasks; ``only`` runs just the selected
+    tasks; ``downstream`` adds every task depending (through ``needs``) on a selected one, then
+    the ``needs`` of all of them. Tasks added as dependencies are the ones ``--reuse`` may skip.
+    """
+    if mode not in ("deps", "only", "downstream"):
+        raise ConfigError(f"Unknown selection mode '{mode}' (deps, only, downstream)")
+    explicit = set(select(project, selectors, tags, with_deps=False))
+    chosen = set(explicit)
+    if mode == "downstream":
+        dependents: Dict[str, Set[str]] = {}
+        for task_id, task in project.tasks.items():
+            for dep in task.needs:
+                dependents.setdefault(dep, set()).add(task_id)
+        stack = list(explicit)
+        while stack:
+            for child in dependents.get(stack.pop(), ()):
+                if child not in chosen:
+                    chosen.add(child)
+                    stack.append(child)
+        explicit = set(chosen)
+    if mode != "only":
+        stack = list(chosen)
+        while stack:
+            for dep in project.tasks[stack.pop()].needs:
+                if dep not in chosen:
+                    chosen.add(dep)
+                    stack.append(dep)
+    return _topological(project, chosen), explicit
 
 
 def _topological(project: Project, chosen: Set[str]) -> List[str]:
@@ -228,12 +262,16 @@ class RunOptions:
     fail_fast: bool = False
     verbose: bool = False
     use_cache: bool = True
+    # --reuse: tasks in ``reusable`` that succeeded earlier with the same reuse key are not run
+    # again ("any": any recorded run; otherwise only that run id)
+    reuse: Optional[str] = None
+    reusable: Set[str] = dataclasses.field(default_factory=set)
 
 
 class Reporter:
     """Console output; replaced in tests or by other front-ends."""
 
-    def task_started(self, task: Task) -> None:
+    def task_started(self, task: Task, log: Optional[str] = None) -> None:
         pass
 
     def task_finished(self, task: Task, outcome: TaskOutcome, tail: Sequence[str]) -> None:
@@ -267,6 +305,8 @@ class Runner:
         self.log_dir = project.archive_dir / "logs" / self.run_id
         self.cache = TaskCache(project.archive_dir)
         self.gates = Gates(project.spec.gates, self._previous_event)
+        self.manifest = RunManifest(project, self.run_id)
+        self._reuse_index: Optional[Dict[str, List[Tuple[str, str]]]] = None
 
     @property
     def sinks(self) -> Dict[str, Sink]:
@@ -281,8 +321,12 @@ class Runner:
                 router.target = self.reporter.sink_message
 
     # -- public -------------------------------------------------------------------------------
+    def log_path(self, task: Task) -> Path:
+        return self.log_dir / (task.id.replace(":", "__") + ".log")
+
     def run(self, task_ids: Sequence[str], options: RunOptions) -> List[TaskOutcome]:
         selected = list(task_ids)
+        self.manifest.begin(selected, options)
         pending = set(selected)
         running: Dict[Future, str] = {}
         stop = False
@@ -316,7 +360,10 @@ class Runner:
                 for future in running:
                     future.cancel()
                 kill_all()
+                self.manifest.finish("cancelled")
                 raise
+        self.manifest.finish("success" if all(
+            self.outcomes[t].ok for t in selected if t in self.outcomes) else "failed")
         self._link_latest()
         return [self.outcomes[task_id] for task_id in selected if task_id in self.outcomes]
 
@@ -349,6 +396,7 @@ class Runner:
 
     def _record(self, task_id: str, outcome: TaskOutcome, tail: Sequence[str]) -> None:
         self.outcomes[task_id] = outcome
+        self.manifest.record(outcome)
         self.reporter.task_finished(self.project.tasks[task_id], outcome, tail)
         self._notify(lambda sink: sink.task_finished(outcome))
         self._task_hooks(outcome)
@@ -374,6 +422,14 @@ class Runner:
         if not task.enabled:
             outcome.status, outcome.message = "skipped", "disabled"
             return outcome, []
+        key = reuse_key(task)
+        self.manifest.set_key(task.id, key)
+        if options.reuse and task.id in options.reusable:
+            earlier = self._reusable(task.id, key, options.reuse)
+            if earlier:
+                outcome.reused_from = earlier
+                outcome.message = f"reused from run {earlier}"
+                return outcome, []
         blocked = self._blocked_by(task)
         if blocked:
             outcome.status = "blocked"
@@ -386,7 +442,8 @@ class Runner:
         if not options.execute and not task.spec.parse_specs:
             outcome.status, outcome.message = "skipped", "no reports to parse"
             return outcome, []
-        self.reporter.task_started(task)
+        self.reporter.task_started(task, str(self.log_path(task)) if task.command and options.execute
+                                   else None)
         self._notify(lambda sink: sink.task_started(task.id))
         tail: List[str] = []
         git = self._git(task) if task.spec.parse_specs else None
@@ -419,7 +476,7 @@ class Runner:
     def _execute(self, task: Task, outcome: TaskOutcome) -> List[str]:
         if task.out and _mentions(task, task.out):
             task.out.mkdir(parents=True, exist_ok=True)
-        log_path = self.log_dir / (task.id.replace(":", "__") + ".log")
+        log_path = self.log_path(task)
         result: ExecResult = execute(
             task.command, task.cwd, task.spec.env, task.timeout, log_path,
             task.spec.ok_exit_codes, labels=task.shell_commands,
@@ -431,6 +488,22 @@ class Runner:
             outcome.status = "failed" if result.status == "failed" else "error"
             return result.tail
         return []
+
+    def _reusable(self, task_id: str, key: str, reuse: str) -> Optional[str]:
+        """Run id of the latest successful run of ``task_id`` with the same reuse key."""
+        if self._reuse_index is None:
+            self._reuse_index = {}
+            for manifest in load_manifests(self.project.archive_dir):
+                if manifest.get("run_id") == self.run_id:
+                    continue
+                for tid, entry in (manifest.get("tasks") or {}).items():
+                    if entry.get("status") == "success" and entry.get("key"):
+                        self._reuse_index.setdefault(tid, []).append(
+                            (manifest["run_id"], entry["key"]))
+        for run_id, earlier_key in self._reuse_index.get(task_id, []):
+            if earlier_key == key and (reuse == "any" or reuse == run_id):
+                return run_id
+        return None
 
     def _reports_exist(self, task: Task) -> bool:
         for spec in task.spec.parse_specs:
@@ -665,3 +738,75 @@ def publish_only(project: Project, app: QualixApp, sinks: Dict[str, Sink],
                  reporter: Optional[Reporter] = None) -> List[str]:
     """Run the end-of-run step of ``sinks`` without running tasks (e.g. refresh a dashboard)."""
     return Runner(project, app, sinks, reporter).close_sinks()
+
+
+# -- run manifests --------------------------------------------------------------------------------
+
+class RunManifest:
+    """``<archive_dir>/runs/<run_id>.json``: what a run did, updated after every task.
+
+    Front ends list runs (also those started from a terminal) and ``--reuse`` finds earlier
+    successes here. Written atomically; never needed for the run itself, so write errors are
+    ignored."""
+
+    def __init__(self, project: Project, run_id: str) -> None:
+        self.path = project.archive_dir / "runs" / f"{run_id}.json"
+        self.data: Dict[str, Any] = {
+            "run_id": run_id, "project": project.name, "config": str(project.config_path),
+            "profiles": list(project.profiles), "pid": os.getpid(), "status": "running",
+            "started": _now(), "finished": None, "selection": [], "tasks": {},
+        }
+        self._lock = threading.Lock()
+
+    def begin(self, task_ids: Sequence[str], options: "RunOptions") -> None:
+        self.data["selection"] = list(task_ids)
+        self.data["execute"] = options.execute
+        self._write()
+
+    def set_key(self, task_id: str, key: str) -> None:
+        with self._lock:
+            self.data["tasks"].setdefault(task_id, {})["key"] = key
+
+    def record(self, outcome: TaskOutcome) -> None:
+        with self._lock:
+            entry = self.data["tasks"].setdefault(outcome.id, {})
+            entry.update({
+                "status": outcome.status, "ok": outcome.ok, "exit_code": outcome.exit_code,
+                "duration_sec": outcome.duration_sec, "message": outcome.message,
+                "log": outcome.log, "records": outcome.records, "events": outcome.events,
+                "gate_failures": list(outcome.gate_failures), "cached": outcome.cached,
+                "reused_from": outcome.reused_from, "finished": _now(),
+            })
+            if outcome.reused_from:
+                entry.pop("key", None)  # a reused result is found in its original run
+        self._write()
+
+    def finish(self, status: str) -> None:
+        self.data["status"] = status
+        self.data["finished"] = _now()
+        self._write()
+
+    def _write(self) -> None:
+        with self._lock:
+            try:
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                temporary = self.path.with_suffix(".tmp")
+                temporary.write_text(json.dumps(self.data, indent=1), encoding="utf-8")
+                os.replace(temporary, self.path)
+            except OSError:
+                pass
+
+
+def load_manifests(archive_dir: Path, limit: int = 500) -> List[Dict[str, Any]]:
+    """Run manifests, newest first."""
+    directory = archive_dir / "runs"
+    if not directory.is_dir():
+        return []
+    files = sorted(directory.glob("*.json"), key=lambda p: p.name, reverse=True)[:limit]
+    manifests = []
+    for path in files:
+        try:
+            manifests.append(json.loads(path.read_text(encoding="utf-8")))
+        except (OSError, ValueError):
+            continue
+    return manifests

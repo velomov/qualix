@@ -46,6 +46,12 @@ class CppcheckParser(FindingsParser):
 
     name = "cppcheck"
     description = "cppcheck --xml --xml-version=2 reports"
+    title = "cppcheck"
+    category = "analysis"
+    icon = "bug"
+    docs_url = "https://cppcheck.sourceforge.io/manual.html"
+    examples = [{"with": "cppcheck", "files": "${out}/cppcheck.xml",
+                 "exclude_rules": ["missingIncludeSystem"]}]
     default_files = ["cppcheck.xml"]
 
     def parse_report(self, path: str, options) -> List[Dict[str, Any]]:

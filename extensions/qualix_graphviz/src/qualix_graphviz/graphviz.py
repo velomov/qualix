@@ -17,7 +17,7 @@ from typing import Any, Dict, List, Mapping, Optional
 
 from pydantic import Field
 
-from qualix.api import DependencyGraphParser, Options
+from qualix.api import DependencyGraphParser, Options, ui
 from qualix.api.records import (
     DEPENDENCIES,
     make_build_run,
@@ -97,10 +97,12 @@ class GraphvizOptions(Options):
     node_kinds: Optional[Dict[str, str]] = Field(
         default=None,
         description="{shape: kind}; default: cmake --graphviz shapes (egg = executable, ...)",
+        json_schema_extra=ui(widget="keyvalue", advanced=True),
     )
     edge_scopes: Optional[Dict[str, str]] = Field(
         default=None,
         description="{style: scope}; default: cmake --graphviz (dotted = private, dashed = interface)",
+        json_schema_extra=ui(widget="keyvalue", advanced=True),
     )
 
 
@@ -109,6 +111,10 @@ class GraphvizParser(DependencyGraphParser):
 
     name = "graphviz"
     description = "DOT dependency graphs (cmake --graphviz, ...)"
+    title = "Dependency graph (DOT)"
+    category = "build"
+    icon = "hierarchy"
+    examples = [{"with": "graphviz", "files": "build/deps.dot"}]
     Options = GraphvizOptions
     default_files = ["*.dot"]
 

@@ -90,6 +90,12 @@ class LizardParser(MetricsParser):
 
     name = "lizard"
     description = "lizard metrics written by 'python -m qualix_lizard'"
+    title = "lizard complexity"
+    category = "analysis"
+    icon = "chart-dots"
+    docs_url = "https://github.com/terryyin/lizard"
+    examples = [{"with": "lizard", "files": "${out}/lizard.json",
+                 "thresholds": {"cyclomatic_complexity": 15}}]
     default_files = [DEFAULT_REPORT]
 
     def parse_report(self, path: str, options) -> List[Dict[str, Any]]:

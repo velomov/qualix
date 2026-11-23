@@ -77,3 +77,17 @@ class TaskCache:
             return
         self.directory.mkdir(parents=True, exist_ok=True)
         self._path(task).write_text(json.dumps({"key": key}), encoding="utf-8")
+
+
+def definition_hash(task: Task) -> str:
+    digest = hashlib.sha256()
+    digest.update(json.dumps(task.spec.model_dump(mode="json", by_alias=True),
+                             sort_keys=True).encode())
+    digest.update(str(task.cwd).encode())
+    return digest.hexdigest()
+
+
+def reuse_key(task: Task) -> str:
+    """Identity of a task's result for ``--reuse``: its fingerprint (definition plus inputs or
+    git state) or, when changes cannot be detected, its definition only (prefix ``def:``)."""
+    return fingerprint(task) or "def:" + definition_hash(task)

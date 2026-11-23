@@ -123,6 +123,7 @@ class TaskOutcome:
     allow_failure: bool = False
     gate_failures: List[str] = field(default_factory=list)
     cached: bool = False
+    reused_from: Optional[str] = None  # run id whose success was reused (--reuse)
 
     @property
     def ok(self) -> bool:
@@ -141,6 +142,14 @@ class Parser:
     name: ClassVar[str] = ""
     report_type: ClassVar[str] = ""
     description: ClassVar[str] = ""
+    # Presentation metadata, used by 'qualix plugins --format json' and graphical front ends.
+    title: ClassVar[str] = ""
+    category: ClassVar[str] = ""  # e.g. test, coverage, analysis, build, publish, notify
+    icon: ClassVar[str] = ""  # an icon name (Tabler icons) or a URL
+    docs_url: ClassVar[str] = ""
+    # Complete, valid configuration snippets a user can start from: for a parser the ``parse``
+    # mapping (with ``with``), for a sink the sink mapping (with ``use``).
+    examples: ClassVar[Sequence[Mapping[str, Any]]] = ()
     Options: ClassVar[Type[BaseModel]] = Options
     default_files: ClassVar[Sequence[str]] = ()
     # No matching file is an error unless the parser (or the task) says otherwise
@@ -179,6 +188,14 @@ class Sink:
 
     name: ClassVar[str] = ""
     description: ClassVar[str] = ""
+    # Presentation metadata, used by 'qualix plugins --format json' and graphical front ends.
+    title: ClassVar[str] = ""
+    category: ClassVar[str] = ""  # e.g. test, coverage, analysis, build, publish, notify
+    icon: ClassVar[str] = ""  # an icon name (Tabler icons) or a URL
+    docs_url: ClassVar[str] = ""
+    # Complete, valid configuration snippets a user can start from: for a parser the ``parse``
+    # mapping (with ``with``), for a sink the sink mapping (with ``use``).
+    examples: ClassVar[Sequence[Mapping[str, Any]]] = ()
     Options: ClassVar[Type[BaseModel]] = Options
 
     def __init__(self, options: Any, ctx: RunContext) -> None:
@@ -200,6 +217,29 @@ class Sink:
 
     def close(self, outcomes: Sequence[TaskOutcome]) -> None:
         pass
+
+
+def ui(*, group: Optional[str] = None, order: Optional[int] = None, advanced: bool = False,
+       widget: Optional[str] = None, options_from: Optional[str] = None,
+       placeholder: Optional[str] = None, **extra: Any) -> Dict[str, Any]:
+    """Presentation hints for an option, for front ends generating forms from the schema::
+
+        source_root: Optional[str] = Field(default=None, description="...", format="path",
+                                           json_schema_extra=ui(group="Paths", advanced=True))
+
+    ``widget``: ``textarea``, ``code``, ``keyvalue``, ``tags`` (front ends may ignore unknown
+    widgets). ``options_from``: ``tasks``, ``components``, ``sinks``, ``parsers`` or
+    ``workspace-files``, to offer choices known at run time. Use the standard JSON Schema
+    ``format`` for the kind of value: ``path``, ``glob``, ``duration``, ``uri``, ``regex``;
+    ``SecretStr`` fields are marked ``writeOnly`` (never displayed back).
+    """
+    hints: Dict[str, Any] = {"x-ui-advanced": True} if advanced else {}
+    for key, value in (("group", group), ("order", order), ("widget", widget),
+                       ("options-from", options_from), ("placeholder", placeholder)):
+        if value is not None:
+            hints[f"x-ui-{key}"] = value
+    hints.update(extra)
+    return hints
 
 
 class PluginError(Exception):
@@ -279,6 +319,7 @@ __all__ = [
     "MetricsParser",
     "ReportParser",
     "records",
+    "ui",
     "AnyOptions",
     "Context",
     "Event",

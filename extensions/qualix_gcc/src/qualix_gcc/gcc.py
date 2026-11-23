@@ -16,7 +16,7 @@ from typing import Any, Dict, List, Optional
 
 from pydantic import Field
 
-from qualix.api import BuildDiagnosticsParser, BuildOptions
+from qualix.api import BuildDiagnosticsParser, BuildOptions, ui
 from qualix.api.records import BUILD_DIAGNOSTICS, make_build_diagnostic, make_build_run
 
 DEFAULT_REPORT_PATTERN = "**/*.diag.json"
@@ -64,8 +64,10 @@ class GccOptions(BuildOptions):
     target_pattern: Optional[str] = Field(
         default=DEFAULT_TARGET_PATTERN,
         description="Regex on each file's path; group 1 is the build target (empty: none)",
+        json_schema_extra=ui(format="regex", advanced=True),
     )
-    tool_version: Optional[str] = Field(default=None, description="GCC version (not in its JSON)")
+    tool_version: Optional[str] = Field(default=None, description="GCC version (not in its JSON)",
+                                        json_schema_extra=ui(advanced=True))
 
 
 class GccParser(BuildDiagnosticsParser):
@@ -73,6 +75,10 @@ class GccParser(BuildDiagnosticsParser):
 
     name = "gcc"
     description = "GCC -fdiagnostics-format=json diagnostics"
+    title = "GCC diagnostics"
+    category = "build"
+    icon = "hammer"
+    examples = [{"with": "gcc", "files": "build/**/*.diag.json"}]
     tool_name = "gcc"
     Options = GccOptions
     default_files = [DEFAULT_REPORT_PATTERN]

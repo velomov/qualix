@@ -6,7 +6,7 @@ from typing import Any, Dict, List, Optional
 
 from pydantic import Field
 
-from qualix.api import Options, Parser
+from qualix.api import Options, Parser, ui
 from qualix.api.records import normalize_path, source_root_for
 
 
@@ -166,9 +166,11 @@ class GcovOptions(Options):
         default=None,
         description="gcovr --root used to produce the report (default: the task's cwd); file "
         "paths in the report are relative to it",
+        json_schema_extra=ui(format="path", group="Paths"),
     )
     source_root: Optional[str] = Field(
-        default=None, description="Stored paths are relative to it (default: the git work tree)"
+        default=None, description="Stored paths are relative to it (default: the git work tree)",
+        json_schema_extra=ui(format="path", group="Paths", advanced=True),
     )
 
 
@@ -176,6 +178,10 @@ class GcovrParser(Parser):
     name = "gcov"
     report_type = "coverage"
     description = "gcovr JSON coverage (lines, branches, functions per file)"
+    title = "gcovr coverage"
+    category = "coverage"
+    icon = "chart-pie"
+    examples = [{"with": "gcov", "files": "build/coverage/coverage.json", "coverage_root": "."}]
     Options = GcovOptions
     default_files = ["coverage.json"]
 

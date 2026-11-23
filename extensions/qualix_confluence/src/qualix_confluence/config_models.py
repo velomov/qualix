@@ -6,8 +6,42 @@ from urllib.parse import urlsplit
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
 
 
+_HINTS = {
+    "server_url": {"format": "uri", "x-ui-group": "Connection", "x-ui-order": 1,
+                   "x-ui-placeholder": "https://example.atlassian.net/wiki"},
+    "space_key": {"x-ui-group": "Connection", "x-ui-order": 2},
+    "parent_page_id": {"x-ui-group": "Connection", "x-ui-order": 3},
+    "server_user": {"x-ui-group": "Connection", "x-ui-order": 4,
+                    "description": "Account e-mail (default: $CONFLUENCE_USER)"},
+    "api_token": {"x-ui-group": "Connection", "x-ui-order": 5,
+                  "description": "Use ${env:CONFLUENCE_API_TOKEN}; never stored in clear"},
+    "page_title": {"x-ui-group": "Pages"},
+    "components": {"x-ui-group": "Pages", "x-ui-widget": "tags",
+                   "x-ui-options-from": "components"},
+    "full_width": {"x-ui-group": "Pages"},
+    "upload_raw_reports": {"x-ui-group": "Pages"},
+    "preview": {"x-ui-group": "Behaviour"},
+    "timeout": {"x-ui-group": "Behaviour", "x-ui-advanced": True},
+    "ca_bundle": {"format": "path", "x-ui-group": "Behaviour", "x-ui-advanced": True},
+    "output_directory": {"format": "path", "x-ui-group": "Behaviour", "x-ui-advanced": True},
+    "user_env": {"x-ui-group": "Behaviour", "x-ui-advanced": True},
+    "token_env": {"x-ui-group": "Behaviour", "x-ui-advanced": True},
+    "project": {"x-ui-group": "Source", "x-ui-advanced": True},
+    "report_file": {"format": "path", "x-ui-group": "Source", "x-ui-advanced": True},
+    "report_store_url": {"x-ui-group": "Source", "x-ui-advanced": True},
+    "raw_reports_directory": {"format": "path", "x-ui-group": "Source", "x-ui-advanced": True},
+}
+
+
+def _ui_hints(schema: dict) -> None:
+    for name, hints in _HINTS.items():
+        if name in schema.get("properties", {}):
+            schema["properties"][name].update(hints)
+
+
 class ConfluencePublishConfig(BaseModel):
-    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True,
+                              json_schema_extra=_ui_hints)
 
     report_file: Optional[str] = Field(
         default=None, min_length=1, description="Aggregated reports JSON file"

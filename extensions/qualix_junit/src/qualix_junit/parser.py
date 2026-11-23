@@ -83,6 +83,10 @@ class JunitParser(Parser):
     name = "junit"
     report_type = "unit_test"
     description = "JUnit/xUnit XML test results (any test runner)"
+    title = "JUnit / xUnit tests"
+    category = "test"
+    icon = "test-pipe"
+    examples = [{"with": "junit", "files": "${out}/junit.xml"}]
     Options = JunitOptions
     default_files = ["**/*junit*.xml", "**/TEST-*.xml"]
 

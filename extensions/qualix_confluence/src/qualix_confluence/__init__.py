@@ -150,6 +150,12 @@ class ConfluenceSink(Sink):
 
     name = "confluence"
     description = "Confluence dashboard and component history pages"
+    title = "Confluence dashboard"
+    category = "publish"
+    icon = "brand-confluence"
+    examples = [{"use": "confluence", "when": "manual",
+                 "server_url": "https://example.atlassian.net/wiki", "space_key": "QA",
+                 "parent_page_id": "123456"}]
     Options = ConfluenceSinkOptions
 
     def __init__(self, options, ctx) -> None:

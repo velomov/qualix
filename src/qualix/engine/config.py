@@ -281,6 +281,9 @@ class Task:
     needs: List[str] = field(default_factory=list)
     after: List[str] = field(default_factory=list)
     metadata: Dict[str, Any] = field(default_factory=dict)
+    # Where each field of the task was set: "defaults", "template:<name>", "component:<name>",
+    # "tasks" (project-level task). Profiles are merged before, so they are not distinguished.
+    sources: Dict[str, str] = field(default_factory=dict)
 
     @property
     def tags(self) -> List[str]:
@@ -483,6 +486,59 @@ def _resolve_templates(names: Union[str, List[str]], templates: Mapping[str, Tem
     return ordered
 
 
+def _template_names(names: Union[str, List[str]], templates: Mapping[str, "TemplateSpec"],
+                    chain: Sequence[str] = ()) -> List[str]:
+    """Names in the order ``_resolve_templates`` applies them."""
+    names = [names] if isinstance(names, str) else list(names)
+    ordered: List[str] = []
+    for name in names:
+        if name in templates and name not in chain:
+            ordered.extend(_template_names(templates[name].use, templates, [*chain, name]))
+            ordered.append(name)
+    return ordered
+
+
+def _sources(task_name: str, layers, layer_names, defaults, component, component_name
+             ) -> Dict[str, str]:
+    sources: Dict[str, str] = {key: "defaults" for key in defaults}
+    for layer, name in zip(layers, layer_names):
+        entry = layer.get(task_name, None) if task_name in layer else ...
+        if entry is ...:
+            continue
+        if entry is False or entry is None:
+            sources = {key: "defaults" for key in defaults}
+        elif isinstance(entry, dict):
+            sources.update({key: name for key in entry})
+    if component is not None:
+        for key in ("env", "tags", "metadata"):
+            if getattr(component, key):
+                origin = f"component:{component_name}"
+                sources[key] = origin if key not in sources or sources[key] == origin else \
+                    f"{sources[key]} + {origin}"
+    return sources
+
+
+def included_files(path: Path) -> List[Path]:
+    """The configuration file and every file it includes (recursively), existing ones only."""
+    found: List[Path] = []
+
+    def visit(current: Path) -> None:
+        resolved = current.resolve()
+        if resolved in found or not resolved.is_file():
+            return
+        found.append(resolved)
+        try:
+            data = read_file(resolved)
+        except ConfigError:
+            return
+        for pattern in data.get("include") or []:
+            for match in sorted(glob.glob(str(resolved.parent / pattern), recursive=True)):
+                visit(Path(match))
+
+    visit(path)
+    return found
+
+
 def _merge_tasks(layers: Sequence[Mapping[str, TaskEntry]]) -> Dict[str, Dict[str, Any]]:
     tasks: Dict[str, Dict[str, Any]] = {}
     for layer in layers:
@@ -514,16 +570,19 @@ def expand(spec: ProjectSpec, config_path: Path, profiles: Sequence[str] = (),
     base_scope = {"project": spec.project, "config_dir": str(config_dir),
                   "archive_dir": str(archive_dir), "python": sys.executable}
 
-    groups: List[tuple] = [(None, None, spec.tasks, [])]
+    groups: List[tuple] = [(None, None, spec.tasks, [], [])]
     for name, component in spec.components.items():
         if component.enabled:
             groups.append((name, component, component.tasks,
-                           _resolve_templates(component.use, templates)))
+                           _resolve_templates(component.use, templates),
+                           _template_names(component.use, templates)))
 
     tasks: Dict[str, Task] = {}
     order: Dict[Optional[str], List[str]] = {}
-    for component_name, component, own_tasks, used in groups:
+    for component_name, component, own_tasks, used, used_names in groups:
         layers = [t.tasks for t in used] + [own_tasks]
+        layer_names = [f"template:{n}" for n in used_names] + [
+            f"component:{component_name}" if component_name else "tasks"]
         variables: Dict[str, Any] = dict(spec.vars)
         for template in used:
             variables.update(template.vars)
@@ -562,6 +621,8 @@ def expand(spec: ProjectSpec, config_path: Path, profiles: Sequence[str] = (),
                 raise ConfigError(format_validation_error(exc, f"task '{task_id}'")) from None
             tasks[task_id] = _build_task(task_id, task_name, component_name, task_spec, root,
                                          Path(task_scope["out"]))
+            tasks[task_id].sources = _sources(task_name, layers, layer_names, spec.defaults,
+                                              component, component_name)
             order.setdefault(component_name, []).append(task_id)
 
     _resolve_dependencies(tasks, order, spec)

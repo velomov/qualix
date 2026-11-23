@@ -38,8 +38,31 @@ qualix-web serve --config path/to/qualix.yaml  # http://127.0.0.1:8080, no login
 
 ```bash
 # from the repository root; WORKSPACE is the directory holding qualix.yaml and your sources
-WORKSPACE=$PWD/../my-project docker compose -f web/docker/compose.yaml up -d --build
-docker compose -f web/docker/compose.yaml exec qualix-web qualix-web user add admin --role admin
+export WORKSPACE=$PWD/web/demo QUALIX_UID=$(id -u) QUALIX_GID=$(id -g) QUALIX_PORT=8080
+QUALIX_WEB_ADMIN_PASSWORD='choose-a-password' \
+  docker compose -f web/docker/compose.yaml up -d --build      # first start creates 'admin'
+# open http://127.0.0.1:$QUALIX_PORT
+docker compose -f web/docker/compose.yaml exec qualix-web qualix-web user add ana --role operator
+docker compose -f web/docker/compose.yaml logs -f qualix-web
+docker compose -f web/docker/compose.yaml down
+```
+
+`QUALIX_CONFIG` picks another file in the workspace (default `qualix.yaml`). `QUALIX_BIND`
+(default `127.0.0.1`) chooses which host address the port is published on. Use `0.0.0.0` only
+behind HTTPS.
+
+**Configurations with absolute paths** (e.g. `path: /home/dev/wkspace/vsat/...`) need those
+paths to exist inside the container. Mount them at the same place with a
+`web/docker/compose.override.yaml`. Compose reads it automatically with
+`-f compose.yaml -f compose.override.yaml`:
+
+```yaml
+services:
+  qualix-web:
+    volumes:
+      - /home/dev/wkspace:/home/dev/wkspace
+    environment:
+      QUALIX_WEB_CONFIG: /home/dev/wkspace/qualix/qualix-repo/qualix-test/qualix.yaml
 ```
 
 Your project's tasks run **inside the container**, so the image must contain their tools. Build

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites tests="4" failures="1">
+  <testsuite name="core" tests="2">
+    <testcase classname="core.Vec" name="push" time="0.1"/>
+    <testcase classname="core.Vec" name="pop"/>
+  </testsuite>
+  <testsuite name="net" tests="2" failures="1">
+    <testcase classname="net.Socket" name="connect" time="0.25"/>
+    <testcase classname="net.Socket" name="timeout" time="1.5">
+      <failure message="timed out"/>
+    </testcase>
+  </testsuite>
+</testsuites>

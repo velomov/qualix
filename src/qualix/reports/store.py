@@ -1,8 +1,8 @@
-"""Storage for aggregated report events: JSON file (legacy/export) or SQL database (SQLModel).
+"""Storage for report events (the history): JSON file or SQL database (SQLModel).
 
-An *event* is the envelope the runner builds per junit/gcov action (see ``ActionRunner``):
+An *event* is the envelope the engine builds per parsed report (see ``docs/EVENTS.md``):
 ``event_id, timestamp, project, component, module, report_type, tool, schema_version, data``
-plus optional ``git`` and ``raw_reports``. Every backend stores and returns events unchanged, so
+plus optional ``task``, ``run_id``, ``git``, ``raw_reports`` and ``metrics``. Every backend stores and returns events unchanged, so
 consumers (the Confluence publisher, the audit) behave identically whichever backend is used.
 
 The SQL backend additionally projects each event onto typed columns and its detail entries onto
@@ -15,6 +15,8 @@ fact tables keyed by ``event_id``:
   compiler: gcc, clang, rustc, ...).
 * ``report_dependency_nodes`` / ``report_dependency_edges`` - the modules and links of a
   ``dependencies`` event (any dependency-graph source).
+* ``report_metrics``      - the numbers of every event of any report type (``event.metrics``, else
+  every numeric value of ``data`` by dotted path), so report types added by plugins are queryable.
 
 and creates these views for BI tools (Tableau, Power BI, Grafana):
 
@@ -22,6 +24,7 @@ and creates these views for BI tools (Tableau, Power BI, Grafana):
 * ``component_daily``    - one row per project/component/UTC day of tests and coverage, using the
   dashboard's rules: the last event of each module that day wins (whatever its type) and nothing
   is carried forward from another day.
+* ``report_metrics_flat`` - one row per number per event, with the event's context columns.
 * ``test_cases_flat``    - one row per test case per event, with its duration and the event's
   project/component/module/day/git columns.
 * ``findings_flat`` / ``code_metrics_flat`` - one row per finding / measured entity, with the
@@ -93,7 +96,7 @@ class ReportEventRow(SQLModel, table=True):
     project: str = Field(max_length=255)
     component: str = Field(max_length=255)
     module: str = Field(max_length=255)
-    report_type: str = Field(max_length=32)  # unit_test | coverage | blocked
+    report_type: str = Field(max_length=32)  # unit_test, coverage, ..., blocked or a plugin type
     tool: Optional[str] = Field(default=None, max_length=64)
 
     tests_total: Optional[int] = None
@@ -457,9 +460,57 @@ class ReportDependencyEdgeRow(SQLModel, table=True):
         ]
 
 
+def flatten_metrics(data: Any, prefix: str = "") -> List[Dict[str, Any]]:
+    """Every numeric value of ``data`` by its dotted path (lists are details, not metrics)."""
+    metrics: List[Dict[str, Any]] = []
+    if isinstance(data, dict):
+        for key, value in data.items():
+            name = f"{prefix}.{key}" if prefix else str(key)
+            if isinstance(value, bool):
+                continue
+            if isinstance(value, (int, float)):
+                metrics.append({"name": name, "value": float(value), "subject": None})
+            elif isinstance(value, dict):
+                metrics.extend(flatten_metrics(value, name))
+    return metrics
+
+
+class ReportMetricRow(SQLModel, table=True):
+    """Generic numbers of any event (``event.metrics``, else every numeric value of ``data``), so
+    report types added by plugins reach SQL/BI tools without a schema change."""
+
+    __tablename__ = "report_metrics"
+    __table_args__ = (Index("ix_report_metrics_name", "name"),)
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    event_id: str = Field(foreign_key="report_events.event_id", index=True, max_length=64)
+    name: str = Field(max_length=255)
+    value: float
+    subject: Optional[str] = Field(default=None, max_length=1024)
+
+    @classmethod
+    def from_event(cls, event: Dict[str, Any]) -> List["ReportMetricRow"]:
+        if event.get("report_type") == "blocked":
+            return []
+        metrics = event.get("metrics")
+        if metrics is None:
+            metrics = flatten_metrics(event.get("data") or {})
+        rows = []
+        for metric in metrics:
+            try:
+                value = float(metric["value"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            rows.append(cls(event_id=event["event_id"], name=_clip(metric.get("name"), 255),
+                            value=value,
+                            subject=_clip(metric.get("subject"), 1024) or None))
+        return rows
+
+
 # Detail tables projected from each event's payload (inserted after its report_events row), and
-# the report type whose events feed each one.
+# the report type whose events feed each one (None: every type but blocked).
 DETAIL_REPORT_TYPES = {
+    ReportMetricRow: None,
     ReportTestCaseRow: "unit_test",
     ReportFindingRow: "static_analysis",
     ReportCodeMetricRow: "complexity",
@@ -556,6 +607,13 @@ JOIN report_events e ON e.event_id = t.event_id
 
 _EVENT_CONTEXT = """e.reported_at, e.report_day, e.project, e.component, e.module,
        e.git_branch, e.git_commit, e.git_describe, e.git_dirty"""
+
+METRICS_VIEW = f"""
+SELECT m.id AS metric_row_id, m.event_id, {_EVENT_CONTEXT},
+       e.report_type, e.tool, m.name, m.value, m.subject
+FROM report_metrics m
+JOIN report_events e ON e.event_id = m.event_id
+"""
 
 FINDINGS_VIEW = f"""
 SELECT f.id AS finding_id, f.event_id, {_EVENT_CONTEXT},
@@ -1093,6 +1151,7 @@ def build_views(dialect: str) -> Dict[str, str]:
         "report_events_flat": FLAT_VIEW,
         "component_daily": DAILY_VIEW,
         "test_cases_flat": TEST_CASES_VIEW,
+        "report_metrics_flat": METRICS_VIEW,
         "findings_flat": FINDINGS_VIEW,
         "code_metrics_flat": CODE_METRICS_VIEW,
         "analysis_events_flat": ANALYSIS_EVENTS_VIEW,
@@ -1227,7 +1286,9 @@ class SqlReportStore(ReportStore):
             already = select(row_class.event_id)
             events = session.exec(
                 select(ReportEventRow)
-                .where(ReportEventRow.report_type == DETAIL_REPORT_TYPES[row_class])
+                .where(ReportEventRow.report_type == DETAIL_REPORT_TYPES[row_class]
+                       if DETAIL_REPORT_TYPES[row_class] is not None
+                       else ReportEventRow.report_type != "blocked")
                 .where(ReportEventRow.event_id.not_in(already))
             ).all()
             for row in events:

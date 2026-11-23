@@ -70,17 +70,3 @@ class ConfluencePublishConfig(BaseModel):
         if any(not value.strip() for value in values) or len(set(values)) != len(values):
             raise ValueError("components must contain unique nonempty names")
         return values
-
-
-EXTENSION_METADATA = {
-    "name": "confluence",
-    "display_name": "Confluence reports",
-    "description": "Publish native status dashboards and daily component history",
-    "actions": {
-        "publish": {
-            "display_name": "Publish dashboard",
-            "description": "Publish aggregated reports as native Confluence pages",
-            "config_model": ConfluencePublishConfig,
-        }
-    },
-}

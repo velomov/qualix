@@ -1,237 +1,96 @@
-# Qualix Quick Start
+# Quick start
 
-## 30-Second Setup
+Ten minutes from nothing to a tested, gated, published project. Every command below works on any
+project: replace the commands with your own build and test commands.
 
-### 1. Install
-
-```bash
-cd /home/dev/wkspace/qualix
-pip install -e .
-```
-
-### 2. Create Configuration
-
-Create `my-qualix.json`:
-
-```json
-{
-  "repository": "my-project",
-  "database": {
-    "type": "sqlite",
-    "connection_string": "sqlite:///qualix.db"
-  },
-  "plugins": [
-    {
-      "name": "junit",
-      "enabled": true,
-      "config": {
-        "command": "pytest --junit-xml=results.xml",
-        "working_directory": ".",
-        "output_directory": ".",
-        "report_pattern": "results.xml"
-      }
-    }
-  ]
-}
-```
-
-### 3. Validate
+## 1. Install
 
 ```bash
-qualix validate --config my-qualix.json
+pip install -e ".[extensions]"        # from a clone; adds lizard, pydot and matplotlib
+qualix plugins                        # parsers, sinks and report types now available
 ```
 
-### 4. Run
+## 2. Describe your project
 
 ```bash
-qualix run --config my-qualix.json
+qualix init                           # writes a commented qualix.yaml
 ```
 
-### 5. Query
+Edit it. A component is a part of your product; a task is a command plus the reports it leaves:
+
+```yaml
+project: acme
+
+sinks:
+  history: {use: store, target: .qualix/history.json}
+
+components:
+  backend:                            # a Python service
+    path: services/backend
+    tasks:
+      test:
+        run: pytest --junitxml=${out}/junit.xml
+        ok_exit_codes: [0, 1]         # failing tests still produce the report
+        parse: {with: junit, files: "${out}/junit.xml"}
+
+  firmware:                           # a C project built with make
+    path: firmware
+    tasks:
+      build: {run: make -j}
+      test:
+        run: make check
+        needs: [build]
+        ok_exit_codes: any
+        parse: {with: junit, files: "build/test-results/*.xml"}
+      static-analysis:
+        run: cppcheck --xml --xml-version=2 --output-file=${out}/cppcheck.xml src
+        parse: {with: cppcheck, files: "${out}/cppcheck.xml"}
+```
+
+## 3. Check and preview
 
 ```bash
-qualix query --config my-qualix.json --collection my-project_junit
+qualix check                          # configuration, plugin options, sinks
+qualix list                           # every task
+qualix show firmware:test             # one task, fully resolved
+qualix run --dry-run                  # the plan, in order
 ```
 
-## What's Included
-
-✅ **CLI Application** - Typer-based with 4 main commands
-✅ **Configuration System** - Pydantic models with validation
-✅ **Database Support** - SQL (SQLite/PostgreSQL/MySQL) + MongoDB
-✅ **Plugin Architecture** - Extensible plugin system
-✅ **Built-in Parsers** - JUnit XML and gcov JSON
-✅ **Documentation** - Complete guides and examples
-✅ **Examples** - 3 ready-to-use configuration templates
-✅ **Tests** - Basic test suite with pytest
-
-## Key Commands
+## 4. Run
 
 ```bash
-# List available plugins
-qualix list-plugins
-
-# Validate configuration
-qualix validate --config qualix.json
-
-# Run all configured tests/checks
-qualix run --config qualix.json
-
-# Run specific plugin only
-qualix run --config qualix.json --plugin junit
-
-# Override output directory
-qualix run --config qualix.json --output custom-output
-
-# Query database results
-qualix query --config qualix.json --collection my-project_junit --limit 50
+qualix run                            # everything
+qualix run firmware -j 4              # one component (its 'needs' are added)
+qualix run '*:test'                   # every test task
+qualix parse backend:test             # re-read existing reports without running the command
 ```
 
-## Directory Structure
+Each task prints one line; a failing one also prints the end of its log
+(`.qualix/logs/latest/<task>.log`). The results are in `.qualix/history.json`
+([event format](EVENTS.md)).
 
-```
-qualix/
-├── src/qualix/              # Main package
-│   ├── cli.py               # CLI application
-│   ├── core/                # Configuration models
-│   ├── db/                  # Database layer
-│   ├── plugins/             # Plugin system
-│   │   └── parsers/         # Built-in parsers
-│   └── utils/               # Utilities
-├── examples/                # Example configs
-├── docs/                    # Documentation
-├── tests/                   # Test suite
-└── Makefile                 # Development tasks
+## 5. Add quality gates
+
+```yaml
+gates:
+  - {report_type: unit_test, metric: tests.failed, max: 0}
+  - {report_type: static_analysis, metric: findings_summary.error, max_increase: 0}
 ```
 
-## Configuration Template
+`qualix run` now exits 1 when a test fails or a new static-analysis error appears.
 
-```json
-{
-  "repository": "project-name",
-  "description": "Project description",
-  "version": "1.0",
-  "database": {
-    "type": "sqlite|postgresql|mysql|mongodb",
-    "connection_string": "...",
-    "timeout": 30
-  },
-  "plugins": [
-    {
-      "name": "plugin-name",
-      "enabled": true,
-      "config": {
-        "command": "your-command",
-        "working_directory": ".",
-        "output_directory": "output",
-        "report_pattern": "*.xml",
-        "timeout": 3600,
-        "environment": {}
-      }
-    }
-  ],
-  "tags": {
-    "key": "value"
-  }
-}
-```
+## 6. Share and reuse
 
-## Creating a Custom Plugin
+- Same tasks for several components: move them to a `templates:` entry and write
+  `use: <template>` in each component ([Configuration](CONFIGURATION.md#templates)).
+- Different settings in CI: a `profiles: {ci: {...}}` entry and `qualix run --profile ci`.
+- A database for BI tools: `target: ${env:QUALIX_REPORT_DB}` with a SQLite, PostgreSQL or MariaDB
+  URL; tables and views are created automatically ([data model](ANALYSIS_DATA_MODEL.md)).
+- A dashboard: a `confluence` sink ([its README](../extensions/qualix_confluence/README.md)).
+- Editor completion: `qualix schema -o qualix.schema.json` and, as the first line of the file,
+  `# yaml-language-server: $schema=qualix.schema.json`.
 
-```python
-from qualix.plugins.base import Plugin, get_plugin_registry
-from typing import Any, Dict, List
+## 7. Your own tool
 
-class MyPlugin(Plugin):
-    @property
-    def plugin_type(self) -> str:
-        return "my_plugin"
-    
-    def validate_config(self) -> bool:
-        return "command" in self.config
-    
-    def execute(self, working_dir: str, output_dir: str) -> Dict[str, Any]:
-        # Run your command/logic
-        return {"status": "success"}
-    
-    def parse_results(self, output_dir: str) -> List[Dict[str, Any]]:
-        # Parse and return results
-        return []
-
-# Register plugin
-registry = get_plugin_registry()
-registry.register("my_plugin", MyPlugin)
-```
-
-## Development
-
-```bash
-# Install with dev dependencies
-pip install -e ".[dev,docs]"
-
-# Run tests
-pytest
-
-# Format code
-black src/qualix
-isort src/qualix
-
-# Lint
-flake8 src/qualix
-mypy src/qualix
-
-# Build docs
-cd docs && make html
-```
-
-## Examples
-
-### Run pytest with JUnit output
-```json
-{
-  "command": "pytest --junit-xml=results.xml -v",
-  "output_directory": ".",
-  "report_pattern": "results.xml"
-}
-```
-
-### Run make tests
-```json
-{
-  "command": "make test",
-  "output_directory": "build",
-  "report_pattern": "test-results.xml"
-}
-```
-
-### CMake with tests
-```json
-{
-  "command": "cmake --build . --target test",
-  "working_directory": "build",
-  "output_directory": "test-results",
-  "report_pattern": "*.xml"
-}
-```
-
-### Code coverage with gcov
-```json
-{
-  "command": "gcovr --json --output=coverage.json",
-  "output_directory": ".",
-  "report_pattern": "coverage.json"
-}
-```
-
-## Next Steps
-
-1. **Read** [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md) for detailed architecture
-2. **Explore** [examples/](examples/) for configuration templates
-3. **Check** [CONTRIBUTING.md](CONTRIBUTING.md) to extend Qualix
-4. **See** [EXAMPLES.md](EXAMPLES.md) for real-world use cases
-5. **Review** [docs/](docs/) for full documentation
-
-## Support
-
-- Check [README.md](README.md) for full documentation
-- See [EXAMPLES.md](EXAMPLES.md) for detailed examples
-- Review [CONTRIBUTING.md](CONTRIBUTING.md) for development guide
+A parser for any report format is a small Python file listed in `plugins:`
+([Writing plugins](PLUGIN_API.md)).

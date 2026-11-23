@@ -1,31 +1,35 @@
 # qualix-graphviz
 
-Loads a DOT dependency graph as a `dependencies` event: modules into
+Parser `graphviz`: loads a DOT dependency graph as a `dependencies` event: modules into
 `report_dependency_nodes` (with fan-in / fan-out) and links into `report_dependency_edges`.
 Both tables are independent of the tool that produced the graph. See
 [docs/BUILD_DATA_MODEL.md](../../docs/BUILD_DATA_MODEL.md).
 
-The file is parsed with [pydot](https://github.com/pydot/pydot), so Graphviz itself does not
-need to be installed.
+The file is parsed with [pydot](https://github.com/pydot/pydot) (installed by the `extensions`
+extra), so Graphviz itself does not need to be installed.
 
-| Action | Input |
-|---|---|
-| `graphviz:parse` | A DOT file, e.g. from `cmake --graphviz=graph.dot <build-dir>` |
+## Producing the report
 
-```json
-{
-  "name": "rsp-dependencies",
-  "extension": "graphviz:parse",
-  "config": {
-    "output_directory": "/path/to/deploy/metrics",
-    "report_pattern": "rsp-dependencies.dot",
-    "tool": "cmake-graphviz",
-    "append_report_file": "aggregated_reports.json",
-    "report_store_url": "${QUALIX_REPORT_DB}"
-  },
-  "metadata": {"component": "rsp"}
-}
+```yaml
+components:
+  rsp:
+    path: rsp
+    tasks:
+      dependencies:
+        run: cmake --graphviz=${out}/deps.dot build
+        parse: {with: graphviz, files: "${out}/deps.dot"}
 ```
+
+## `parse:` options
+
+| Option | Default | Meaning |
+|---|---|---|
+| `with` | | `graphviz` |
+| `files` | `*.dot` | Glob or list, relative to the task's `cwd`. |
+| `required` | `true` | When `false`, no matching file is not an error. |
+| `tool` | `cmake-graphviz` | Producer name stored in the tables. |
+| `node_kinds` | cmake shapes (below) | `{shape: kind}` |
+| `edge_scopes` | cmake styles (below) | `{style: scope}` |
 
 DOT has no standard for module kinds or link scopes, so they are read from the node `shape` and
 the edge `style`. The defaults follow `cmake --graphviz`:
@@ -41,7 +45,14 @@ the edge `style`. The defaults follow `cmake --graphviz`:
 | `septagon` | `external` | | | |
 | `box` | `custom` | | | |
 
-Override them with `node_kinds` (`{shape: kind}`) and `edge_scopes` (`{style: scope}`) for other
-producers. Unmapped values are stored as `unknown`, and the raw value is kept in `tool_kind` /
-`tool_scope`. Nodes inside subgraphs are ignored, which drops CMake's legend. The node `label` is
-the module name.
+Override them with `node_kinds` and `edge_scopes` for other producers. Unmapped values are
+stored as `unknown`, and the raw value is kept in `tool_kind` / `tool_scope`. Nodes inside
+subgraphs are ignored, which drops CMake's legend. The node `label` is the module name (the node
+id when there is no label).
+
+## Troubleshooting
+
+* **Every kind is `unknown`**: the producer uses other shapes; set `node_kinds`.
+* **cmake writes several files** (`deps.dot.<target>`): the default `*.dot` glob only matches the
+  main graph; keep `files` pointing at it.
+* **Parse error**: the file is not valid DOT (check it with `dot -Tsvg` if Graphviz is available).

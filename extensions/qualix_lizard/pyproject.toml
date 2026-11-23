@@ -13,3 +13,6 @@ dependencies = [
   "qualix>=0.1.0",
   "lizard>=1.17",
 ]
+
+[project.entry-points."qualix.plugins"]
+lizard = "qualix_lizard:setup"

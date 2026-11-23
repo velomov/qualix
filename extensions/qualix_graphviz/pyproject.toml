@@ -13,3 +13,6 @@ dependencies = [
   "qualix>=0.1.0",
   "pydot>=1.4",
 ]
+
+[project.entry-points."qualix.plugins"]
+graphviz = "qualix_graphviz:setup"

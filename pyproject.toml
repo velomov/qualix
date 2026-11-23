@@ -4,30 +4,39 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "qualix"
-version = "0.1.0"
-description = "CLI tool for managing testing and quality assurance workflows with plugin architecture"
+version = "0.2.0"
+description = "Run quality tasks (tests, analysis, builds) with any tool, parse their reports and publish the results"
 readme = "README.md"
-requires-python = ">=3.8"
+requires-python = ">=3.9"
 license = {text = "MIT"}
 authors = [
     {name = "Andres Sanchez Pascual"}
 ]
 
+# The core only orchestrates: no build tool, test framework or analyzer is a dependency.
 dependencies = [
     "typer[all]>=0.9.0",
     "pydantic>=2.0.0",
     "sqlalchemy>=2.0.0",
-    "pymongo>=4.0.0",
-    "python-dotenv>=0.21.0",
-    "psycopg[binary]>=3.1",
     "sqlmodel>=0.0.22",
-    "lizard>=1.17",
-    "pydot>=1.4",
+    "python-dotenv>=0.21.0",
+    "pyyaml>=6.0",
+    "tomli>=2.0; python_version < '3.11'",
+    "tomli-w>=1.0",
 ]
 
 [project.optional-dependencies]
 mariadb = [
     "pymysql>=1.1",
+]
+postgresql = [
+    "psycopg[binary]>=3.1",
+]
+# Third-party libraries of the extensions bundled in this repository
+extensions = [
+    "lizard>=1.17",
+    "pydot>=1.4",
+    "matplotlib>=3.5",
 ]
 dev = [
     "pytest>=7.0.0",
@@ -43,20 +52,25 @@ docs = [
     "sphinx-design>=0.4.0",
     "plantuml-markdown>=3.9.0",
 ]
-gui = [
-    "PyQt5>=5.15.0",
-    "qtpy>=2.0.0",
-]
 
 [project.scripts]
 qualix = "qualix.cli:app"
+
+# Plugins found automatically (autoload_plugins); third-party packages declare the same group.
+[project.entry-points."qualix.plugins"]
+junit = "qualix_junit:setup"
+gcov = "qualix_gcov:setup"
+cppcheck = "qualix_cppcheck:setup"
+lizard = "qualix_lizard:setup"
+gcc = "qualix_gcc:setup"
+graphviz = "qualix_graphviz:setup"
+confluence = "qualix_confluence:setup"
 
 [tool.setuptools.packages.find]
 where = [
     "src",
     "extensions/qualix_junit/src",
     "extensions/qualix_gcov/src",
-    "extensions/qualix_custom/src",
     "extensions/qualix_confluence/src",
     "extensions/qualix_cppcheck/src",
     "extensions/qualix_lizard/src",
@@ -67,7 +81,6 @@ include = [
     "qualix", "qualix.*",
     "qualix_junit", "qualix_junit.*",
     "qualix_gcov", "qualix_gcov.*",
-    "qualix_custom", "qualix_custom.*",
     "qualix_confluence", "qualix_confluence.*",
     "qualix_cppcheck", "qualix_cppcheck.*",
     "qualix_lizard", "qualix_lizard.*",
@@ -88,14 +101,16 @@ profile = "black"
 line_length = 100
 
 [tool.mypy]
-python_version = "3.8"
+python_version = "3.9"
 warn_return_any = true
 warn_unused_configs = true
 disallow_untyped_defs = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "--cov=qualix --cov-report=html --cov-report=term-missing"
+# Coverage: make coverage (or pytest --cov=qualix --cov=qualix_junit ...)
 markers = [
-    "integration: marks integration tests that require external services",
+    "unit: fast tests of one module, no processes or databases (tests/unit)",
+    "integration: the engine end to end: commands, files, SQLite, CLI (tests/integration)",
+    "external: needs an external service (e.g. PostgreSQL); skipped when unreachable",
 ]

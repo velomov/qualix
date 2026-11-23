@@ -8,8 +8,8 @@ both.
 import xml.etree.ElementTree as ET
 from typing import Any, Dict, List
 
-from qualix.plugins.analysis import FindingsParseAction
-from qualix.reports.analysis import STATIC_ANALYSIS, make_finding, make_run
+from qualix.api import FindingsParser
+from qualix.api.records import STATIC_ANALYSIS, make_finding, make_run
 
 
 def parse_cppcheck_xml(path: str) -> List[Dict[str, Any]]:
@@ -41,15 +41,12 @@ def parse_cppcheck_xml(path: str) -> List[Dict[str, Any]]:
     return records
 
 
-class CppcheckParseAction(FindingsParseAction):
-    """``cppcheck:parse`` - load cppcheck XML v2 reports (optionally running cppcheck through
-    ``command`` first) as ``static_analysis`` events."""
+class CppcheckParser(FindingsParser):
+    """cppcheck XML v2 reports (``cppcheck --xml --xml-version=2 --output-file=...``)."""
 
-    default_report_pattern = "cppcheck.xml"
+    name = "cppcheck"
+    description = "cppcheck --xml --xml-version=2 reports"
+    default_files = ["cppcheck.xml"]
 
-    @property
-    def plugin_type(self) -> str:
-        return "cppcheck:parse"
-
-    def parse_report(self, path: str) -> List[Dict[str, Any]]:
+    def parse_report(self, path: str, options) -> List[Dict[str, Any]]:
         return parse_cppcheck_xml(path)

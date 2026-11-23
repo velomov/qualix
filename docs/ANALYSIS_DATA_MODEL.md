@@ -5,12 +5,13 @@ has its own extension (`qualix_cppcheck`, `qualix_lizard`, a future `qualix_clan
 its tool's report format and converts it into the same normalized records. Dashboards built on
 these tables therefore keep working when a tool is added or replaced.
 
-| Extension | Action | Event `report_type` | Table |
+| Plugin | Parser (`parse.with`) | Event `report_type` | Table |
 |---|---|---|---|
-| `qualix_cppcheck` | `cppcheck:parse` | `static_analysis` | `report_findings` |
-| `qualix_lizard` | `lizard:analyze` | `complexity` | `report_code_metrics` |
-| future `qualix_clang` | e.g. `clang:tidy`, `clang:analyzer` | `static_analysis` | `report_findings` |
-| `qualix_gcov` | `gcov:parse` | `coverage` | `report_coverage` (per file and per function) |
+| `qualix_cppcheck` | `cppcheck` | `static_analysis` | `report_findings` |
+| `qualix_lizard` | `lizard` (report of `python -m qualix_lizard`) | `complexity` | `report_code_metrics` |
+| future `qualix_clang` | e.g. `clang-tidy` | `static_analysis` | `report_findings` |
+| `qualix_gcov` | `gcov` | `coverage` | `report_coverage` (per file and per function) |
+| any plugin | any | any | `report_metrics` (every number of the event, see below) |
 
 ```
                       report_events  (one row per action run: project, component, module,
@@ -185,29 +186,31 @@ CRAP hotspots     = CALCULATE([Functions], function_analysis_daily[crap_score] >
    A fingerprint present only on the newer day is a new finding; one present only on the older
    day was fixed.
 
+## `report_metrics`: every number of every event
+
+Report types without dedicated tables (for example one added by a plugin) still reach SQL: each
+event's numbers are stored one per row, from the event's `metrics` list (set by the report type's
+`metrics()` method) or, when absent, every numeric value of `data` by its dotted path
+(`tests.failed`, `summary.line_percent`, `findings_summary.error`...). The view
+`report_metrics_flat` adds the event context (project, component, module, day, report type, tool,
+git), so a BI tool can chart any metric of any tool without a schema change.
+
 ## Adding another analyzer (e.g. `qualix_clang`)
 
-A new tool gets its own extension, like `qualix_cppcheck`. To share the tables, it only has to
-produce the shared records from `qualix.reports.analysis`:
-
-1. Create `extensions/qualix_clang/src/qualix_clang/` with a `setup(registry)` that registers its
-   actions (e.g. `clang:tidy`), and add the package to the root `pyproject.toml`.
-2. Subclass `FindingsParseAction` (findings) or `MetricsParseAction` (metrics) from
-   `qualix.plugins.analysis` and implement `parse_report(path)`:
+A new tool is a plugin with a parser deriving from `FindingsParser` (findings) or `MetricsParser`
+(metrics) from `qualix.api`, building records with `qualix.api.records`
+(see [PLUGIN_API.md](PLUGIN_API.md)):
 
 ```python
-from qualix.plugins.analysis import FindingsParseAction
-from qualix.reports.analysis import STATIC_ANALYSIS, make_finding, make_run
+from qualix.api import FindingsParser
+from qualix.api.records import STATIC_ANALYSIS, make_finding, make_run
 
 
-class ClangTidyAction(FindingsParseAction):
-    default_report_pattern = "clang-tidy.txt"
+class ClangTidyParser(FindingsParser):
+    name = "clang-tidy"                       # parse: {with: clang-tidy, files: ...}
+    default_files = ["clang-tidy.txt"]
 
-    @property
-    def plugin_type(self):
-        return "clang:tidy"
-
-    def parse_report(self, path):
+    def parse_report(self, path, options):
         records = [make_run(STATIC_ANALYSIS, "clang-tidy", version, path)]
         for diagnostic in read_clang_tidy(path):          # tool-specific parsing
             records.append(make_finding(
@@ -217,21 +220,24 @@ class ClangTidyAction(FindingsParseAction):
                 category=diagnostic.check.split("-", 1)[0],
             ))
         return records
+
+
+def setup(app):
+    app.add_parser(ClangTidyParser)
 ```
 
-Everything else is inherited: report lookup, repository-relative paths, `exclude_rules`,
-fingerprints, the event summary, the table rows and the views. Map the tool's severities onto
-`error | warning | note` (`make_finding` does this from `tool_severity`) and keep the original in
-`tool_severity`, so Power BI can compare tools on one severity scale.
-`tests/test_analysis.py::test_another_analyzer_shares_findings_tables_and_views` shows such an
-extension sharing the tables with cppcheck.
+Everything else is inherited: the `source_root` and `exclude_rules` options, repository-relative
+paths, fingerprints, the event summary, the table rows and the views. Map the tool's severities
+onto `error | warning | note` (`make_finding` does this from `tool_severity`) and keep the original
+in `tool_severity`, so Power BI can compare tools on one severity scale.
+`tests/integration/test_analysis_store.py` shows such a plugin sharing the tables with cppcheck.
 
-Raw reports are snapshotted as `.xml`, `.json`, `.sarif`, `.plist`, `.txt`, `.yaml` or `.yml`.
+The engine snapshots every report file a parser read, whatever its format.
 
 ## Event payload
 
-Each run is also kept as a JSON event (aggregated JSON file and `report_events.payload`), with
-`report_type` `static_analysis` or `complexity`:
+Each parsed report is also kept as a JSON event (JSON history and `report_events.payload`, see
+[EVENTS.md](EVENTS.md)), with `report_type` `static_analysis` or `complexity`:
 
 ```json
 {"report_type": "static_analysis", "tool": "cppcheck",

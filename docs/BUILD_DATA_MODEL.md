@@ -5,11 +5,11 @@ Same approach as [ANALYSIS_DATA_MODEL.md](ANALYSIS_DATA_MODEL.md): the tables ar
 the shared records of `qualix.reports.build`. Adding clang, rustc or another dependency source
 does not change the tables, the views or the dashboards built on them.
 
-| Extension | Action | Input | Event `report_type` | Tables |
+| Plugin | Parser (`parse.with`) | Input | Event `report_type` | Tables |
 |---|---|---|---|---|
-| `qualix_gcc` | `gcc:parse` | GCC `-fdiagnostics-format=json` files | `build_diagnostics` | `report_build_diagnostics` |
-| `qualix_graphviz` | `graphviz:parse` | DOT graph (e.g. `cmake --graphviz`) | `dependencies` | `report_dependency_nodes`, `report_dependency_edges` |
-| future `qualix_clang` / `qualix_rustc` | e.g. `clang:parse` | SARIF / JSON | `build_diagnostics` | `report_build_diagnostics` |
+| `qualix_gcc` | `gcc` | GCC `-fdiagnostics-format=json` files | `build_diagnostics` | `report_build_diagnostics` |
+| `qualix_graphviz` | `graphviz` | DOT graph (e.g. `cmake --graphviz`) | `dependencies` | `report_dependency_nodes`, `report_dependency_edges` |
+| future `qualix_clang` / `qualix_rustc` | e.g. `rustc` | SARIF / JSON | `build_diagnostics` | `report_build_diagnostics` |
 
 All tables join to `report_events` on `event_id`. They and their views are created the first time
 a run writes to the store; existing databases need no migration.
@@ -57,9 +57,11 @@ dashboard ignores them.
 
 ## Adding another compiler or dependency source
 
-Subclass `BuildDiagnosticsParseAction` or `DependencyGraphParseAction` from
-`qualix.plugins.build` and implement `parse_report(path)` with `make_build_run`,
-`make_build_diagnostic`, `make_dependency_node` and `make_dependency_edge`. Path mapping,
+Subclass `BuildDiagnosticsParser` or `DependencyGraphParser` from `qualix.api` and implement
+`parse_report(path, options)` with `make_build_run`, `make_build_diagnostic`,
+`make_dependency_node` and `make_dependency_edge` from `qualix.api.records` (see
+[PLUGIN_API.md](PLUGIN_API.md)). The `path_map`, `source_root` and `exclude_rules` options, path
 normalization, deduplication, fingerprints, fan-in/fan-out, the summary, the rows and the views
-are inherited. `tests/test_build_reports.py::test_another_compiler_shares_the_diagnostics_table`
-shows a rustc stand-in sharing the table with GCC.
+are inherited. A build-diagnostics parser treats "no file" as a clean build and a missing
+directory as an error. `tests/integration/test_build_store.py` shows a rustc stand-in sharing the
+table with GCC.

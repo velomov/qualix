@@ -15,3 +15,6 @@ dependencies = [
 
 [project.urls]
 Home = "https://example.com/qualix-gcov"
+
+[project.entry-points."qualix.plugins"]
+gcov = "qualix_gcov:setup"

@@ -3,114 +3,48 @@ requires = ["setuptools>=61.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
+# The tool users install: 'pip install qualix' gives the 'qualix' command and the standard
+# plugins. The library is 'qualix-core'; the web interface is the 'web' extra.
 name = "qualix"
-version = "0.2.0"
+version = "0.3.0"
 description = "Run quality tasks (tests, analysis, builds) with any tool, parse their reports and publish the results"
 readme = "README.md"
 requires-python = ">=3.9"
 license = {text = "MIT"}
-authors = [
-    {name = "Andres Sanchez Pascual"}
-]
-
-# The core only orchestrates: no build tool, test framework or analyzer is a dependency.
+authors = [{name = "Andres Sanchez Pascual"}]
 dependencies = [
-    "typer[all]>=0.9.0",
-    "pydantic>=2.0.0",
-    "sqlalchemy>=2.0.0",
-    "sqlmodel>=0.0.22",
-    "python-dotenv>=0.21.0",
-    "pyyaml>=6.0",
-    "tomli>=2.0; python_version < '3.11'",
-    "tomli-w>=1.0",
+    "qualix-core==0.3.*",
+    "typer>=0.9",
+    "rich>=13",
+    # standard plugins
+    "qualix-junit==0.3.*",
+    "qualix-gcov==0.3.*",
+    "qualix-cppcheck==0.3.*",
+    "qualix-lizard==0.3.*",
+    "qualix-gcc==0.3.*",
+    "qualix-graphviz==0.3.*",
 ]
 
 [project.optional-dependencies]
-mariadb = [
-    "pymysql>=1.1",
-]
-postgresql = [
-    "psycopg[binary]>=3.1",
-]
-# Third-party libraries of the extensions bundled in this repository
-extensions = [
-    "lizard>=1.17",
-    "pydot>=1.4",
-    "matplotlib>=3.5",
-]
-dev = [
-    "pytest>=7.0.0",
-    "pytest-cov>=4.0.0",
-    "black>=23.0.0",
-    "isort>=5.0.0",
-    "flake8>=6.0.0",
-    "mypy>=1.0.0",
-]
-docs = [
-    "sphinx>=5.0.0",
-    "sphinx-rtd-theme>=1.0.0",
-    "sphinx-design>=0.4.0",
-    "plantuml-markdown>=3.9.0",
-]
+confluence = ["qualix-confluence==0.3.*"]
+web = ["qualix-web==0.3.*"]
+postgresql = ["qualix-core[postgresql]==0.3.*"]
+mariadb = ["qualix-core[mariadb]==0.3.*"]
+all = ["qualix[confluence,web,postgresql,mariadb]"]
+dev = ["pytest>=7.0.0", "pytest-cov>=4.0.0"]
 
 [project.scripts]
-qualix = "qualix.cli:app"
+qualix = "qualix_cli.app:app"
 
-# Plugins found automatically (autoload_plugins); third-party packages declare the same group.
-[project.entry-points."qualix.plugins"]
-junit = "qualix_junit:setup"
-gcov = "qualix_gcov:setup"
-cppcheck = "qualix_cppcheck:setup"
-lizard = "qualix_lizard:setup"
-gcc = "qualix_gcc:setup"
-graphviz = "qualix_graphviz:setup"
-confluence = "qualix_confluence:setup"
+[project.urls]
+Source = "https://github.com/OrdisoEnterprise/qualix"
+Documentation = "https://github.com/OrdisoEnterprise/qualix/tree/main/docs"
 
 [tool.setuptools.packages.find]
-where = [
-    "src",
-    "extensions/qualix_junit/src",
-    "extensions/qualix_gcov/src",
-    "extensions/qualix_confluence/src",
-    "extensions/qualix_cppcheck/src",
-    "extensions/qualix_lizard/src",
-    "extensions/qualix_gcc/src",
-    "extensions/qualix_graphviz/src",
-]
-include = [
-    "qualix", "qualix.*",
-    "qualix_junit", "qualix_junit.*",
-    "qualix_gcov", "qualix_gcov.*",
-    "qualix_confluence", "qualix_confluence.*",
-    "qualix_cppcheck", "qualix_cppcheck.*",
-    "qualix_lizard", "qualix_lizard.*",
-    "qualix_gcc", "qualix_gcc.*",
-    "qualix_graphviz", "qualix_graphviz.*",
-]
-exclude = ["*.__pycache__"]
-
-[tool.setuptools.package-data]
-qualix = ["py.typed"]
-
-[tool.black]
-line-length = 100
-target-version = ['py38', 'py39', 'py310', 'py311']
-
-[tool.isort]
-profile = "black"
-line_length = 100
-
-[tool.mypy]
-python_version = "3.9"
-warn_return_any = true
-warn_unused_configs = true
-disallow_untyped_defs = false
+where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# Coverage: make coverage (or pytest --cov=qualix --cov=qualix_junit ...)
 markers = [
-    "unit: fast tests of one module, no processes or databases (tests/unit)",
-    "integration: the engine end to end: commands, files, SQLite, CLI (tests/integration)",
-    "external: needs an external service (e.g. PostgreSQL); skipped when unreachable",
+    "integration: the qualix command end to end",
 ]

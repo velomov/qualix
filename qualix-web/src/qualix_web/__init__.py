@@ -1,3 +1,8 @@
 """qualix-web: a web interface for Qualix that drives the qualix command line."""
 
-__version__ = "0.1.0"
+try:
+    from importlib.metadata import PackageNotFoundError, version
+
+    __version__ = version("qualix-web")
+except PackageNotFoundError:  # running from a source tree
+    __version__ = "0.3.0"

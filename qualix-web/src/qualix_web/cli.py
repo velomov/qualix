@@ -121,7 +121,7 @@ def main(argv: Optional[List[str]] = None) -> None:
     run.add_argument("--max-concurrent-runs", type=int)
     run.add_argument("--git-commit", action="store_true", default=None,
                      help="Commit configuration changes made in the UI")
-    run.add_argument("--qualix-command", help="How to call qualix (default: python -m qualix.cli)")
+    run.add_argument("--qualix-command", help="How to call qualix (default: python -m qualix_cli)")
     run.set_defaults(handler=serve)
 
     users = commands.add_parser("user", help="Manage local users (auth=local)")

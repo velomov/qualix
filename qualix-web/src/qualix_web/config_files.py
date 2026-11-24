@@ -12,7 +12,7 @@ import threading
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence
 
-from qualix_web.qualix_cli import QualixCLI
+from qualix_web.qualix_command import QualixCLI
 
 FORMATS = {".yaml": "yaml", ".yml": "yaml", ".toml": "toml", ".json": "json"}
 

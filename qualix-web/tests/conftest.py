@@ -54,7 +54,7 @@ def project(tmp_path, monkeypatch):
 
 def make_client(project, auth="none", **overrides):
     settings = Settings(config=project, auth=auth, state_dir=project.parent / ".state",
-                        qualix_command=f"{sys.executable} -m qualix.cli", **overrides)
+                        qualix_command=f"{sys.executable} -m qualix_cli", **overrides)
     return TestClient(create_app(settings)), settings
 
 

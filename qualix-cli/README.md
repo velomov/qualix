@@ -1,133 +1,19 @@
-# Qualix
+# qualix
 
-Qualix runs the quality tasks of a software project (builds, tests, coverage, static analysis,
-complexity, anything with a command), reads the reports those tools leave behind, and publishes
-the results: a history file or database, BI views, dashboards, quality gates and notifications.
-
-It **orchestrates, it never measures**: every tool runs as an ordinary command, so Qualix works
-with any build system (CMake, Make, Cargo, Gradle, npm, Yocto…), any language and any directory
-layout. Plugins only understand report formats or destinations, and you can write your own in a
-few lines.
-
-```
-command (any tool) ──► report files ──► parser ──► event ──► gates ──► sinks
-   make check            junit.xml        junit      unit_test   tests.failed   history, SQL/BI,
-   cppcheck …            cppcheck.xml     cppcheck   …           == 0           Confluence, hooks
-```
-
-## Quick look
-
-```yaml
-# qualix.yaml
-project: acme
-
-sinks:
-  history: {use: store, target: "${env:QUALIX_REPORT_DB:-.qualix/history.json}"}
-
-templates:
-  cmake-lib:                          # reusable tasks
-    tasks:
-      build: {run: "cmake -S . -B build && cmake --build build -j"}
-      test:
-        run: ctest --test-dir build --output-junit ${out}/junit.xml
-        needs: [build]
-        ok_exit_codes: any            # failing tests still produce the report
-        parse: {with: junit, files: "${out}/junit.xml"}
-
-components:
-  net:     {path: libs/net, use: cmake-lib}
-  storage: {path: libs/storage, use: cmake-lib}
-  backend:
-    path: services/backend
-    tasks:
-      test:
-        run: pytest --junitxml=${out}/junit.xml
-        ok_exit_codes: [0, 1]
-        parse: {with: junit, files: "${out}/junit.xml"}
-
-gates:
-  - {report_type: unit_test, metric: tests.failed, max: 0}
-```
+The `qualix` command: run the quality tasks of a software project (builds, tests, coverage,
+static analysis… any command), parse the reports the tools leave behind, and publish the results
+(history file or database, BI views, dashboards, quality gates).
 
 ```bash
-qualix check                 # validate configuration, plugin options and sinks
-qualix run --dry-run         # the plan, fully resolved
-qualix run -j 4              # run everything, 4 tasks at a time
-qualix run net               # one component; 'comp:task', task names and globs ('*:test') work too
-qualix parse '*:test'        # re-read existing reports without running commands
-qualix show net:test         # one task after templates, variables and profiles
-qualix publish               # refresh dashboards from the history
+pip install qualix          # the command and the standard plugins (junit, gcov, cppcheck,
+                            # lizard, gcc, graphviz)
+pip install "qualix[web]"   # + the web interface; also: confluence, postgresql, mariadb, all
+qualix init && qualix check && qualix run
 ```
 
-## Features
+This distribution contains only the command line (module `qualix_cli`). It is built on
+[`qualix-core`](https://github.com/OrdisoEnterprise/qualix/tree/main/qualix-core), the library
+that plugins and other front ends use.
 
-- **Any tool, any layout**: tasks are commands (`run` through a shell, or `argv`), with `cwd`,
-  `env`, `timeout`, accepted exit codes, and per-task logs. Only the core starts processes; Ctrl+C
-  stops everything cleanly.
-- **Configuration that scales**: templates with variables, defaults, includes, profiles,
-  `${env:VAR:-default}` and `.env`, YAML/TOML/JSON, strict validation (typos are errors) and a
-  JSON Schema for editor completion. `qualix convert --optimize` factors repetition automatically.
-- **Orchestration**: dependency graph (`needs`, `after`), parallel jobs, selectors and tags,
-  fail-fast, a cache that skips unchanged commands, and locks so two runs never share a build
-  directory.
-- **Shared data model**: tests, coverage, findings, complexity, compiler diagnostics and dependency
-  graphs land in tool-independent tables and views (SQLite, PostgreSQL, MariaDB) for Power BI,
-  Grafana or Tableau; every number of any report type is also in `report_metrics`.
-- **Quality gates**: absolute limits or regressions against the previous run.
-- **Sinks and hooks**: history store, records, run summary, Confluence dashboards (on every run or
-  on demand), shell hooks and Python hooks for notifications.
-- **Plugins**: parsers, report types, sinks and templates, discovered from installed packages or
-  local files.
-- **Web interface (optional)**: [qualix-web](web/README.md) shows the task graph with live
-  statuses, runs steps one by one (dependencies reused when unchanged), streams logs, and edits the
-  configuration through forms generated from the plugins' schemas. It runs in a container for
-  remote use and only drives the CLI (`--format json`), so the CLI stays the product.
-
-Bundled plugins: [junit](extensions/qualix_junit/README.md) (any xUnit XML),
-[gcov](extensions/qualix_gcov/README.md) (gcovr JSON),
-[cppcheck](extensions/qualix_cppcheck/README.md),
-[lizard](extensions/qualix_lizard/README.md) (complexity),
-[gcc](extensions/qualix_gcc/README.md) (JSON diagnostics),
-[graphviz](extensions/qualix_graphviz/README.md) (dependency graphs),
-[confluence](extensions/qualix_confluence/README.md) (dashboards).
-
-## Install
-
-```bash
-pip install -e ".[extensions]"           # qualix + bundled plugins and their libraries
-pip install -e ".[extensions,postgresql]" # + PostgreSQL driver (".[mariadb]" for MariaDB/MySQL)
-qualix plugins
-```
-
-Python 3.9+. The core depends on no build, test or analysis tool.
-
-## Documentation
-
-| | |
-|---|---|
-| [Quick start](docs/QUICKSTART.md) | From nothing to a gated run in ten minutes. |
-| [Configuration](docs/CONFIGURATION.md) | Every key: tasks, templates, variables, sinks, gates, hooks, cache, profiles, commands. |
-| [Writing plugins](docs/PLUGIN_API.md) | Parsers, report types, sinks and templates with `qualix.api`. |
-| [Events](docs/EVENTS.md) | The event format shared by parsers, sinks, gates and dashboards. |
-| [Analysis data model](docs/ANALYSIS_DATA_MODEL.md), [build data model](docs/BUILD_DATA_MODEL.md) | SQL tables and views, Power BI guide. |
-| [Architecture](docs/ARCHITECTURE.md) | Layers, contracts, a run step by step. |
-| [Web interface](web/README.md) | qualix-web: graph, live runs, forms, Docker, users and roles. |
-| [Example](examples/qualix.toml) | CMake, Makefile, Python, Rust and parse-only components in one file. |
-| [Contributing](CONTRIBUTING.md) | Development setup, tests, conventions. |
-
-## Coming from Qualix 0.1
-
-Configuration files in the previous `repository`/`subprojects`/`actions` JSON format still run:
-they are converted in memory, with a warning. Convert them once:
-
-```bash
-qualix migrate qualix.json -o qualix.yaml    # optimized: templates, variables, ${out} reports
-qualix check -c qualix.yaml && qualix run -c qualix.yaml --dry-run
-```
-
-Event `module` names are preserved, so histories and dashboards continue without a break. The
-previous guides are kept in [docs/archive](docs/archive/README.md).
-
-## License
-
-MIT, see [LICENSE](LICENSE).
+Documentation: <https://github.com/OrdisoEnterprise/qualix> (README, `docs/CONFIGURATION.md`,
+`docs/QUICKSTART.md`).

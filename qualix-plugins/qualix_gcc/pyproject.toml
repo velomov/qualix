@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=61", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qualix-gcc"
+version = "0.3.0"
+description = "Qualix extension loading GCC diagnostics into the shared report_build_diagnostics table"
+authors = [{name = "Qualix"}]
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = [
+  "qualix-core>=0.3,<0.4",
+]
+
+[project.entry-points."qualix.plugins"]
+gcc = "qualix_gcc:setup"

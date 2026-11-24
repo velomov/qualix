@@ -1,0 +1,51 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qualix-core"
+version = "0.3.0"
+description = "Qualix library: task engine, plugin API (qualix.api) and report data model. Install 'qualix' for the command."
+readme = "README.md"
+requires-python = ">=3.9"
+license = {text = "MIT"}
+authors = [{name = "Andres Sanchez Pascual"}]
+# No console, test-framework or analyzer dependency: front ends (qualix, qualix-web) and plugins
+# build on it.
+dependencies = [
+    "pydantic>=2.0.0",
+    "pyyaml>=6.0",
+    "tomli>=2.0; python_version < '3.11'",
+    "tomli-w>=1.0",
+    "python-dotenv>=0.21.0",
+    "sqlalchemy>=2.0.0",
+    "sqlmodel>=0.0.22",
+]
+
+[project.optional-dependencies]
+postgresql = ["psycopg[binary]>=3.1"]
+mariadb = ["pymysql>=1.1"]
+dev = ["pytest>=7.0.0", "pytest-cov>=4.0.0", "jsonschema>=4.0", "typer>=0.9"]
+
+[project.urls]
+Source = "https://github.com/OrdisoEnterprise/qualix"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+qualix = ["py.typed"]
+
+[tool.mypy]
+python_version = "3.9"
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "unit: fast tests of one module, no processes or databases (tests/unit)",
+    "integration: the engine end to end: commands, files, SQLite (tests/integration)",
+    "external: needs an external service (e.g. PostgreSQL); skipped when unreachable",
+]

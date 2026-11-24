@@ -1,7 +1,7 @@
-# qualix-web image. Build from the repository root:
+# qualix-web image: qualix (CLI + plugins) and qualix-web. Build from the repository root:
 #
-#   docker build -f web/docker/Dockerfile -t qualix-web .
-#   docker build -f web/docker/Dockerfile --build-arg BASE_IMAGE=registry/your-toolchain:tag \
+#   docker build -f qualix-web/Dockerfile -t qualix-web .
+#   docker build -f qualix-web/Dockerfile --build-arg BASE_IMAGE=registry/your-toolchain:tag \
 #                --build-arg QUALIX_UID=$(id -u) --build-arg QUALIX_GID=$(id -g) -t qualix-web .
 #
 # The tasks run inside this container, so the tools they call (compilers, cmake, cppcheck,
@@ -12,17 +12,17 @@ ARG BASE_IMAGE=python:3.12-slim-bookworm
 
 # -- frontend -------------------------------------------------------------------------------------
 FROM node:22-bookworm-slim AS frontend
-WORKDIR /src/web/frontend
-COPY web/frontend/package.json web/frontend/package-lock.json ./
+WORKDIR /src/qualix-web/frontend
+COPY qualix-web/frontend/package.json qualix-web/frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
-COPY web/frontend/ ./
+COPY qualix-web/frontend/ ./
 RUN npm run build
 
 # -- runtime --------------------------------------------------------------------------------------
 FROM ${BASE_IMAGE}
 ARG QUALIX_UID=1000
 ARG QUALIX_GID=1000
-ARG QUALIX_EXTRAS="extensions,postgresql,mariadb"
+ARG QUALIX_EXTRAS="confluence,postgresql,mariadb"
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -42,12 +42,17 @@ RUN set -eux; \
     fi; \
     command -v tini >/dev/null || command -v /sbin/tini >/dev/null
 
-COPY . /src/qualix
-COPY --from=frontend /src/web/src/qualix_web/static /src/qualix/web/src/qualix_web/static
+COPY qualix-core /src/qualix-core
+COPY qualix-plugins /src/qualix-plugins
+COPY qualix-cli /src/qualix-cli
+COPY qualix-web /src/qualix-web
+COPY --from=frontend /src/qualix-web/src/qualix_web/static /src/qualix-web/src/qualix_web/static
+# All local packages in one pip call, so they satisfy each other's requirements
 RUN set -eux; \
     python3 -m venv /opt/qualix; \
-    /opt/qualix/bin/pip install "/src/qualix[${QUALIX_EXTRAS}]" /src/qualix/web; \
-    rm -rf /src/qualix; \
+    /opt/qualix/bin/pip install "/src/qualix-core" /src/qualix-plugins/* \
+        "/src/qualix-cli[${QUALIX_EXTRAS}]" /src/qualix-web; \
+    rm -rf /src/qualix-core /src/qualix-plugins /src/qualix-cli /src/qualix-web; \
     qualix --version; qualix-web --version
 
 # A non-root user owning the workspace (match the host owner of the mounted volume)

@@ -19,7 +19,7 @@ from qualix_web.auth import COOKIE, Authenticator, User
 from qualix_web.config_files import ConfigFiles, Conflict, Forbidden, Invalid
 from qualix_web.events import EventBus
 from qualix_web.logs import Redactor, read_chunk, safe_log_path
-from qualix_web.qualix_cli import CLIError, QualixCLI
+from qualix_web.qualix_command import CLIError, QualixCLI
 from qualix_web.runs import FINAL_TASK, QueueFull, RunManager, RunRequest, WebRun
 from qualix_web.settings import Settings
 
@@ -500,7 +500,7 @@ def create_app(settings: Settings) -> FastAPI:
     else:
         @app.get("/", include_in_schema=False)
         def no_frontend():
-            return JSONResponse({"detail": "The frontend is not built (cd web/frontend && npm "
+            return JSONResponse({"detail": "The frontend is not built (cd qualix-web/frontend && npm "
                                  "ci && npm run build). The API is at /api/docs."})
 
     return app

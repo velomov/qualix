@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=61", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qualix-cppcheck"
+version = "0.3.0"
+description = "Qualix extension loading cppcheck findings into the shared report_findings table"
+authors = [{name = "Qualix"}]
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = [
+  "qualix-core>=0.3,<0.4",
+]
+
+[project.entry-points."qualix.plugins"]
+cppcheck = "qualix_cppcheck:setup"

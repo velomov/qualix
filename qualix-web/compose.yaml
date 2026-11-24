@@ -1,7 +1,7 @@
 # qualix-web with docker compose. From the repository root:
 #
-#   WORKSPACE=/path/to/your/project docker compose -f web/docker/compose.yaml up -d --build
-#   docker compose -f web/docker/compose.yaml exec qualix-web qualix-web user add admin --role admin
+#   WORKSPACE=/path/to/your/project docker compose -f qualix-web/compose.yaml up -d --build
+#   docker compose -f qualix-web/compose.yaml exec qualix-web qualix-web user add admin --role admin
 #   (or set QUALIX_WEB_ADMIN_PASSWORD for the first start)
 #
 # Optional profiles (their variables are needed only when enabled):
@@ -15,8 +15,8 @@ name: qualix-web
 services:
   qualix-web:
     build:
-      context: ../..
-      dockerfile: web/docker/Dockerfile
+      context: ..
+      dockerfile: qualix-web/Dockerfile
       args:
         BASE_IMAGE: ${BASE_IMAGE:-python:3.12-slim-bookworm}
         QUALIX_UID: ${QUALIX_UID:-1000}

@@ -6,7 +6,7 @@ generated from each plugin's schema. It suits teams and remote machines: run it 
 next to your toolchain and open it in a browser.
 
 Qualix stays a command-line tool. qualix-web is a **separate package** that drives the `qualix`
-command and reads its JSON output (the [CLI protocol](../src/qualix/engine/protocol.py), version
+command and reads its JSON output (the [CLI protocol](../qualix-core/src/qualix/engine/protocol.py), version
 1). It imports nothing from the engine. Every action in the UI corresponds to a `qualix` command
 you can also type:
 
@@ -28,9 +28,8 @@ Runs started in a terminal show up too: the CLI writes a manifest per run in
 ## Quick start
 
 ```bash
-pip install -e ".[extensions]"                 # qualix (from the repository root)
-pip install -e web                             # qualix-web
-(cd web/frontend && npm ci && npm run build)   # the UI, into web/src/qualix_web/static
+pip install "qualix[web]"                      # qualix + qualix-web (from a clone: make install)
+(cd qualix-web/frontend && npm ci && npm run build)   # from a clone: build the UI (make frontend)
 qualix-web serve --config path/to/qualix.yaml  # http://127.0.0.1:8080, no login on localhost
 ```
 
@@ -38,13 +37,13 @@ qualix-web serve --config path/to/qualix.yaml  # http://127.0.0.1:8080, no login
 
 ```bash
 # from the repository root; WORKSPACE is the directory holding qualix.yaml and your sources
-export WORKSPACE=$PWD/web/demo QUALIX_UID=$(id -u) QUALIX_GID=$(id -g) QUALIX_PORT=8095
+export WORKSPACE=$PWD/qualix-web/demo QUALIX_UID=$(id -u) QUALIX_GID=$(id -g) QUALIX_PORT=8095
 QUALIX_WEB_ADMIN_PASSWORD='admin' \
-  docker compose -f web/docker/compose.yaml up -d --build      # first start creates 'admin'
+  docker compose -f qualix-web/compose.yaml up -d --build      # first start creates 'admin'
 # open http://127.0.0.1:$QUALIX_PORT
-docker compose -f web/docker/compose.yaml exec qualix-web qualix-web user add ana --role operator
-docker compose -f web/docker/compose.yaml logs -f qualix-web
-docker compose -f web/docker/compose.yaml down
+docker compose -f qualix-web/compose.yaml exec qualix-web qualix-web user add ana --role operator
+docker compose -f qualix-web/compose.yaml logs -f qualix-web
+docker compose -f qualix-web/compose.yaml down
 ```
 
 `QUALIX_CONFIG` picks another file in the workspace (default `qualix.yaml`). `QUALIX_BIND`
@@ -53,7 +52,7 @@ behind HTTPS.
 
 **Configurations with absolute paths** (e.g. `path: /home/dev/wkspace/vsat/...`) need those
 paths to exist inside the container. Mount them at the same place with a
-`web/docker/compose.override.yaml`. Compose reads it automatically with
+`qualix-web/compose.override.yaml`. Compose reads it automatically with
 `-f compose.yaml -f compose.override.yaml`:
 
 ```yaml
@@ -69,7 +68,7 @@ Your project's tasks run **inside the container**, so the image must contain the
 it on top of your toolchain image:
 
 ```bash
-docker build -f web/docker/Dockerfile -t qualix-web \
+docker build -f qualix-web/Dockerfile -t qualix-web \
   --build-arg BASE_IMAGE=registry.example.com/vsat-toolchain:2026.11 \
   --build-arg QUALIX_UID=$(id -u) --build-arg QUALIX_GID=$(id -g) .
 ```
@@ -116,7 +115,7 @@ Every option is a command-line flag of `qualix-web serve` or an environment vari
 | `QUALIX_WEB_SESSION_HOURS` | `12` | Session lifetime. |
 | `QUALIX_WEB_COOKIE_SECURE` | true off localhost | Requires HTTPS for the session cookie. |
 | `QUALIX_WEB_SECRET_KEY` | generated | Session signing key (stored in the state dir otherwise). |
-| `QUALIX_WEB_QUALIX_COMMAND` | `python -m qualix.cli` | Another qualix installation to drive. |
+| `QUALIX_WEB_QUALIX_COMMAND` | `python -m qualix_cli` | Another qualix installation to drive. |
 
 ## Security
 
@@ -173,9 +172,9 @@ API reference: [API.md](API.md), or `/api/docs` on a running server.
 ## Development
 
 ```bash
-pip install -e "web[dev]"
-pytest web/tests                       # backend: real qualix processes on a small project
-cd web/frontend && npm ci
+make install                           # every package, editable (repository root)
+make test-web                          # backend: real qualix processes on a small project
+cd qualix-web/frontend && npm ci
 npm run dev                            # UI on :5173, proxying /api to qualix-web on :8080
 npm run typecheck && npm run lint && npm run test && npm run build
 ```

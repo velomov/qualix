@@ -1,2 +1,0 @@
-[console_scripts]
-qualix-web = qualix_web.cli:main

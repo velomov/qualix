@@ -110,7 +110,7 @@ def test_queue_limits_and_cancelling_queued_runs(project):
 
 
 def test_runs_started_from_a_terminal_are_listed(client, project):
-    subprocess.run([sys.executable, "-m", "qualix.cli", "run", "lib:build", "-c", str(project),
+    subprocess.run([sys.executable, "-m", "qualix_cli", "run", "lib:build", "-c", str(project),
                     "--run-id", "20000101-000000-cli000", "--no-sinks"], check=True,
                    capture_output=True, cwd=project.parent, env=os.environ)
     runs = client.get("/api/v1/runs").json()
@@ -124,7 +124,7 @@ def test_runs_started_from_a_terminal_are_listed(client, project):
 
 
 def test_logs_outside_the_archive_are_not_served(client, project):
-    subprocess.run([sys.executable, "-m", "qualix.cli", "run", "lib:build", "-c", str(project),
+    subprocess.run([sys.executable, "-m", "qualix_cli", "run", "lib:build", "-c", str(project),
                     "--run-id", "20000101-000000-evil00", "--no-sinks"], check=True,
                    capture_output=True, cwd=project.parent)
     manifest = project.parent / ".qualix" / "runs" / "20000101-000000-evil00.json"

@@ -4,7 +4,7 @@ Base path `/api/v1`. JSON everywhere (UTF-8). Timestamps: UTC ISO 8601 (`...Z`).
 Interactive documentation: `/api/docs` (OpenAPI 3, generated; `/api/openapi.json`).
 
 Most read endpoints return the **documents of the qualix CLI** (`--format json`, protocol v1,
-see `qualix/src/qualix/engine/protocol.py`) unchanged, so the frontend and the CLI share one
+see `qualix-core/src/qualix/engine/protocol.py`) unchanged, so the frontend and the CLI share one
 vocabulary.
 
 ## Authentication and roles

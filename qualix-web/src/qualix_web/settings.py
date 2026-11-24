@@ -56,7 +56,7 @@ class Settings(BaseSettings):
     max_concurrent_runs: int = Field(default=2, ge=1)
     max_queued_runs: int = Field(default=20, ge=0)
     qualix_command: str = Field(
-        default="", description="How to call qualix (default: this Python's 'qualix.cli')")
+        default="", description="How to call qualix (default: this Python's 'qualix_cli' module)")
     git_commit: bool = Field(default=False, description="Commit configuration changes with git")
     cli_timeout: float = Field(default=120.0, description="Seconds for read commands")
 
@@ -80,7 +80,7 @@ class Settings(BaseSettings):
     @property
     def command(self) -> List[str]:
         return shlex.split(self.qualix_command) if self.qualix_command else [
-            sys.executable, "-m", "qualix.cli"]
+            sys.executable, "-m", "qualix_cli"]
 
     @property
     def role_map(self) -> Dict[str, str]:

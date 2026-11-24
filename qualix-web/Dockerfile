@@ -11,7 +11,7 @@
 ARG BASE_IMAGE=python:3.12-slim-bookworm
 
 # -- frontend -------------------------------------------------------------------------------------
-FROM node:22-bookworm-slim AS frontend
+FROM node:25-bookworm-slim AS frontend
 WORKDIR /src/qualix-web/frontend
 COPY qualix-web/frontend/package.json qualix-web/frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund

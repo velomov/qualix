@@ -463,4 +463,3 @@ export function TaskPanel({ taskId, task, state, onSelect, canRun, onRun, parser
     </Stack>
   );
 }
-

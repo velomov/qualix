@@ -5,9 +5,9 @@ import json
 import pytest
 from typer.testing import CliRunner
 
+from qualix.engine.lock import DirectoryLocks
 from qualix_cli import __version__
 from qualix_cli import app as cli
-from qualix.engine.lock import DirectoryLocks
 from tests.conftest import DATA, write
 
 PLUGIN = str(DATA / "plugins" / "counting.py")
@@ -30,14 +30,25 @@ def invoke(*args):
 def project(workspace, monkeypatch):
     monkeypatch.setenv("XDG_CACHE_HOME", str(workspace.root / "cache"))
     (workspace.root / "libs" / "a").mkdir(parents=True)
-    return workspace.config({
-        "plugins": [PLUGIN],
-        "sinks": {"history": {"use": "store", "target": "history.json"}},
-        "components": {"a": {"path": "libs/a", "tasks": {
-            "test": {"run": "echo ok > result.txt", "parse": {"with": "count"}, "tags": ["t"]},
-            "fail": {"run": "exit 1"},
-        }}},
-    })
+    return workspace.config(
+        {
+            "plugins": [PLUGIN],
+            "sinks": {"history": {"use": "store", "target": "history.json"}},
+            "components": {
+                "a": {
+                    "path": "libs/a",
+                    "tasks": {
+                        "test": {
+                            "run": "echo ok > result.txt",
+                            "parse": {"with": "count"},
+                            "tags": ["t"],
+                        },
+                        "fail": {"run": "exit 1"},
+                    },
+                }
+            },
+        }
+    )
 
 
 def test_version_and_help():
@@ -60,17 +71,20 @@ def test_check_show_list_and_plugins(project):
 
 
 def test_check_reports_errors(workspace):
-    path = workspace.config({
-        "plugins": [PLUGIN],
-        "sinks": {"history": {"use": "store"}},
-        "gates": [{"report_type": "unit_test", "metric": "tests.failed"}],
-        "tasks": {"t": {"run": "true", "parse": {"with": "count", "wrod": "x"}},
-                  "u": {"run": "true", "parse": {"with": "nope"}}},
-    })
+    path = workspace.config(
+        {
+            "plugins": [PLUGIN],
+            "sinks": {"history": {"use": "store"}},
+            "gates": [{"report_type": "unit_test", "metric": "tests.failed"}],
+            "tasks": {
+                "t": {"run": "true", "parse": {"with": "count", "wrod": "x"}},
+                "u": {"run": "true", "parse": {"with": "nope"}},
+            },
+        }
+    )
     result = invoke("check", "-c", path)
     assert result.exit_code == 1
-    for expected in ("wrod: unknown key", "Unknown parser 'nope'", "sinks.history",
-                     "set min, max"):
+    for expected in ("wrod: unknown key", "Unknown parser 'nope'", "sinks.history", "set min, max"):
         assert expected in result.output
 
 
@@ -104,11 +118,13 @@ def test_parse_and_publish(project):
 
 def test_gate_failure_fails_the_run(workspace, monkeypatch):
     monkeypatch.setenv("XDG_CACHE_HOME", str(workspace.root / "cache"))
-    path = workspace.config({
-        "plugins": [PLUGIN],
-        "gates": [{"report_type": "unit_test", "metric": "tests.failed", "max": 0}],
-        "tasks": {"test": {"run": "echo bad > result.txt", "parse": {"with": "count"}}},
-    })
+    path = workspace.config(
+        {
+            "plugins": [PLUGIN],
+            "gates": [{"report_type": "unit_test", "metric": "tests.failed", "max": 0}],
+            "tasks": {"test": {"run": "echo bad > result.txt", "parse": {"with": "count"}}},
+        }
+    )
     result = invoke("run", "-c", path)
     assert result.exit_code == 1
     assert "gate unit_test.tests.failed: 1 > max 0" in result.output
@@ -125,7 +141,9 @@ def test_init_creates_valid_files(workspace, monkeypatch):
 
 
 def test_convert_round_trip_and_optimize(workspace):
-    source = write(workspace.root / "qualix.yaml", """
+    source = write(
+        workspace.root / "qualix.yaml",
+        """
 $schema: qualix.schema.json
 project: demo
 autoload_plugins: false
@@ -139,7 +157,8 @@ components:
     use: t
     tasks:
       lint: null
-""")
+""",
+    )
     previous = source
     for name in ("out.toml", "out.json", "back.yaml"):
         target = workspace.root / name
@@ -156,11 +175,27 @@ components:
 
 
 def test_migrate_previous_format(workspace):
-    legacy = {"repository": "old", "subprojects": {"lib": {"name": "lib", "actions": [{
-        "name": "lib-tests", "extension": "junit:parse",
-        "config": {"command": "make test", "working_directory": "/src/lib",
-                   "output_directory": "/src/lib/out", "report_pattern": "*.xml",
-                   "append_report_file": str(workspace.root / "history.json")}}]}}}
+    legacy = {
+        "repository": "old",
+        "subprojects": {
+            "lib": {
+                "name": "lib",
+                "actions": [
+                    {
+                        "name": "lib-tests",
+                        "extension": "junit:parse",
+                        "config": {
+                            "command": "make test",
+                            "working_directory": "/src/lib",
+                            "output_directory": "/src/lib/out",
+                            "report_pattern": "*.xml",
+                            "append_report_file": str(workspace.root / "history.json"),
+                        },
+                    }
+                ],
+            }
+        },
+    }
     source = workspace.root / "qualix.json"
     source.write_text(json.dumps(legacy))
     result = invoke("migrate", source, "-o", workspace.root / "qualix.yaml")

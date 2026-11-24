@@ -16,7 +16,8 @@ Records returned by an analysis action's ``parse_results`` (key ``record_type``)
 
 The runner turns the records of one action into one report event (``report_type``
 ``static_analysis`` or ``complexity``) whose ``data`` comes from ``summarize_findings`` /
-``summarize_metrics``; the SQL store projects ``data.findings`` / ``data.files`` + ``data.functions``
+``summarize_metrics``; the SQL store projects ``data.findings`` / ``data.files`` +
+``data.functions``
 onto the ``report_findings`` / ``report_code_metrics`` tables.
 """
 
@@ -26,7 +27,7 @@ import hashlib
 import os
 from collections import Counter
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Literal, Mapping, Optional, Sequence
+from typing import Any, Dict, Iterable, List, Literal, Mapping, Optional, Sequence, Type
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -43,16 +44,25 @@ CODE_METRICS = "code_metrics"
 # SARIF result levels. Tool-specific severities are kept verbatim in ``tool_severity``.
 SEVERITIES = ("error", "warning", "note")
 _SEVERITY_MAP = {
-    "error": "error", "fatal": "error", "critical": "error", "blocker": "error", "high": "error",
-    "warning": "warning", "major": "warning", "medium": "warning",
+    "error": "error",
+    "fatal": "error",
+    "critical": "error",
+    "blocker": "error",
+    "high": "error",
+    "warning": "warning",
+    "major": "warning",
+    "medium": "warning",
 }
 
 METRIC_NAMES = (
-    "cyclomatic_complexity", "cognitive_complexity", "nloc", "token_count", "parameter_count",
+    "cyclomatic_complexity",
+    "cognitive_complexity",
+    "nloc",
+    "token_count",
+    "parameter_count",
     "max_nesting_depth",
 )
 DEFAULT_THRESHOLDS = {"cyclomatic_complexity": 15}
-
 
 
 def normalize_severity(tool_severity: Optional[str]) -> str:
@@ -78,7 +88,9 @@ class Finding(BaseModel):
     file: Optional[str] = Field(default=None, description="Repository-relative path when possible")
     line: Optional[int] = Field(default=None, ge=1)
     column: Optional[int] = Field(default=None, ge=1)
-    symbol: Optional[str] = Field(default=None, description="Function/variable the finding is about")
+    symbol: Optional[str] = Field(
+        default=None, description="Function/variable the finding is about"
+    )
     cwe: Optional[int] = Field(default=None, ge=1)
     fingerprint: Optional[str] = Field(
         default=None, description="Stable across runs while the finding exists (line-independent)"
@@ -164,7 +176,12 @@ def make_finding(
 
 
 def make_code_metrics(tool: str, entity_kind: str, file: str, **metrics: Any) -> Dict[str, Any]:
-    record = {"record_type": CODE_METRICS, "tool": tool.lower(), "entity_kind": entity_kind, "file": file}
+    record = {
+        "record_type": CODE_METRICS,
+        "tool": tool.lower(),
+        "entity_kind": entity_kind,
+        "file": file,
+    }
     record.update(metrics)
     return record
 
@@ -220,7 +237,9 @@ def finalize_findings(
         elif kind == FINDING:
             if record.get("rule_id") in excluded:
                 continue
-            finding = _validated(Finding, {**record, "file": normalize_path(record.get("file"), base_dir, root)})
+            finding = _validated(
+                Finding, {**record, "file": normalize_path(record.get("file"), base_dir, root)}
+            )
             findings.append(finding)
         else:
             raise ValueError(f"Unexpected record in static-analysis results: {kind}")
@@ -237,9 +256,11 @@ def _fingerprint(findings: List[Dict[str, Any]]) -> None:
     for finding in findings:
         if finding.get("fingerprint"):
             continue
-        base = "\x1f".join(str(finding.get(key) or "") for key in ("tool", "rule_id", "file", "symbol", "message"))
+        base = "\x1f".join(
+            str(finding.get(key) or "") for key in ("tool", "rule_id", "file", "symbol", "message")
+        )
         occurrences[base] += 1
-        digest = hashlib.sha256(f"{base}\x1f{occurrences[base]}".encode("utf-8")).hexdigest()
+        digest = hashlib.sha256(f"{base}\x1f{occurrences[base]}".encode()).hexdigest()
         finding["fingerprint"] = digest[:32]
 
 
@@ -278,7 +299,7 @@ def finalize_metrics(
 # --------------------------------------------------------------------------- event summaries
 
 
-def _pick(model: type, record: Mapping[str, Any]) -> Dict[str, Any]:
+def _pick(model: Type[BaseModel], record: Mapping[str, Any]) -> Dict[str, Any]:
     # The runner adds action metadata (tags, git, ...) to every record; keep only model fields.
     return {key: record.get(key) for key in model.model_fields}
 
@@ -308,9 +329,12 @@ def summarize_findings(results: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
     return {
         "tools": _tools(results),
         "findings_summary": {
-            "total": len(findings), **{level: by_severity.get(level, 0) for level in SEVERITIES}
+            "total": len(findings),
+            **{level: by_severity.get(level, 0) for level in SEVERITIES},
         },
-        "by_category": dict(sorted(Counter(f["category"] or "uncategorized" for f in findings).items())),
+        "by_category": dict(
+            sorted(Counter(f["category"] or "uncategorized" for f in findings).items())
+        ),
         "files_with_findings": len({f["file"] for f in findings if f["file"]}),
         "findings": findings,
     }
@@ -323,7 +347,11 @@ def summarize_metrics(results: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
     ccn = [f["cyclomatic_complexity"] for f in functions if f["cyclomatic_complexity"] is not None]
     file_nloc = [f["nloc"] for f in files if f["nloc"] is not None]
     thresholds = next(
-        (r["thresholds"] for r in results if r.get("record_type") == RUN and r.get("thresholds") is not None),
+        (
+            r["thresholds"]
+            for r in results
+            if r.get("record_type") == RUN and r.get("thresholds") is not None
+        ),
         None,
     )
     return {

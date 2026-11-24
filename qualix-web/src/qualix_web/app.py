@@ -25,14 +25,19 @@ from qualix_web.settings import Settings
 
 STATIC = Path(__file__).parent / "static"
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
-CSP = ("default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
-       "script-src 'self'; worker-src 'self' blob:; connect-src 'self'; font-src 'self' data:; "
-       "frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
+CSP = (
+    "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
+    "script-src 'self'; worker-src 'self' blob:; connect-src 'self'; font-src 'self' data:; "
+    "frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+)
 # The API documentation page loads its assets from a CDN
-DOCS_CSP = CSP.replace("script-src 'self'", "script-src 'self' 'unsafe-inline' cdn.jsdelivr.net")\
-    .replace("style-src 'self' 'unsafe-inline'", "style-src 'self' 'unsafe-inline' "
-             "cdn.jsdelivr.net").replace("img-src 'self' data:", "img-src 'self' data: "
-                                         "fastapi.tiangolo.com")
+DOCS_CSP = (
+    CSP.replace("script-src 'self'", "script-src 'self' 'unsafe-inline' cdn.jsdelivr.net")
+    .replace(
+        "style-src 'self' 'unsafe-inline'", "style-src 'self' 'unsafe-inline' cdn.jsdelivr.net"
+    )
+    .replace("img-src 'self' data:", "img-src 'self' data: fastapi.tiangolo.com")
+)
 
 
 class Metrics:
@@ -51,15 +56,23 @@ class Metrics:
 
     def render(self, active: int, queued: int) -> str:
         lines = ["# TYPE qualix_web_runs_total counter"]
-        lines += [f'qualix_web_runs_total{{status="{s}"}} {n}' for s, n in sorted(self.runs.items())]
-        lines += ["# TYPE qualix_web_runs_active gauge", f"qualix_web_runs_active {active}",
-                  "# TYPE qualix_web_runs_queued gauge", f"qualix_web_runs_queued {queued}",
-                  "# TYPE qualix_web_task_duration_seconds summary",
-                  f"qualix_web_task_duration_seconds_sum {self.task_seconds:.3f}",
-                  f"qualix_web_task_duration_seconds_count {self.task_count}",
-                  "# TYPE qualix_web_http_requests_total counter"]
-        lines += [f'qualix_web_http_requests_total{{method="{m}",status="{s}"}} {n}'
-                  for (m, s), n in sorted(self.requests.items())]
+        lines += [
+            f'qualix_web_runs_total{{status="{s}"}} {n}' for s, n in sorted(self.runs.items())
+        ]
+        lines += [
+            "# TYPE qualix_web_runs_active gauge",
+            f"qualix_web_runs_active {active}",
+            "# TYPE qualix_web_runs_queued gauge",
+            f"qualix_web_runs_queued {queued}",
+            "# TYPE qualix_web_task_duration_seconds summary",
+            f"qualix_web_task_duration_seconds_sum {self.task_seconds:.3f}",
+            f"qualix_web_task_duration_seconds_count {self.task_count}",
+            "# TYPE qualix_web_http_requests_total counter",
+        ]
+        lines += [
+            f'qualix_web_http_requests_total{{method="{m}",status="{s}"}} {n}'
+            for (m, s), n in sorted(self.requests.items())
+        ]
         return "\n".join(lines) + "\n"
 
 
@@ -68,9 +81,14 @@ class Audit:
         self.path = path
 
     def __call__(self, request: Request, user: User, action: str, **details: Any) -> None:
-        entry = {"time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "user": user.name,
-                 "role": user.role, "ip": request.client.host if request.client else None,
-                 "action": action, **details}
+        entry = {
+            "time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "user": user.name,
+            "role": user.role,
+            "ip": request.client.host if request.client else None,
+            "action": action,
+            **details,
+        }
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.path.open("a", encoding="utf-8") as stream:
             stream.write(json.dumps(entry, ensure_ascii=False) + "\n")
@@ -98,12 +116,12 @@ class NodeBody(BaseModel):
 
 
 def create_app(settings: Settings) -> FastAPI:
-    settings.state_dir.mkdir(parents=True, exist_ok=True)
+    settings.state_path.mkdir(parents=True, exist_ok=True)
     cli = QualixCLI(settings.command, settings.config, settings.cli_timeout)
     bus = EventBus()
     metrics = Metrics()
     auth = Authenticator(settings)
-    audit = Audit(settings.state_dir / "audit.jsonl")
+    audit = Audit(settings.state_path / "audit.jsonl")
     redact = Redactor([settings.config.parent / ".env"])
     archive = {"dir": settings.config.parent / ".qualix"}
 
@@ -116,12 +134,21 @@ def create_app(settings: Settings) -> FastAPI:
         except (CLIError, KeyError):
             pass
 
-    runs = RunManager(settings.command, settings.config, settings.state_dir, archive_dir, bus,
-                      settings.max_concurrent_runs, settings.max_queued_runs,
-                      on_finished=metrics.run_finished)
-    config_files = ConfigFiles(cli, settings.git_commit,
-                               on_change=lambda path, tag: bus.publish(
-                                   "config", {"file": str(path), "etag": tag}))
+    runs = RunManager(
+        settings.command,
+        settings.config,
+        settings.state_path,
+        archive_dir,
+        bus,
+        settings.max_concurrent_runs,
+        settings.max_queued_runs,
+        on_finished=metrics.run_finished,
+    )
+    config_files = ConfigFiles(
+        cli,
+        settings.git_commit,
+        on_change=lambda path, tag: bus.publish("config", {"file": str(path), "etag": tag}),
+    )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -129,17 +156,27 @@ def create_app(settings: Settings) -> FastAPI:
         yield
         await asyncio.get_running_loop().run_in_executor(None, runs.shutdown)
 
-    app = FastAPI(title="qualix-web", version=__version__, docs_url="/api/docs",
-                  redoc_url=None, openapi_url="/api/openapi.json", lifespan=lifespan)
+    app = FastAPI(
+        title="qualix-web",
+        version=__version__,
+        docs_url="/api/docs",
+        redoc_url=None,
+        openapi_url="/api/openapi.json",
+        lifespan=lifespan,
+    )
     app.state.settings, app.state.runs, app.state.cli = settings, runs, cli
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
         path = request.url.path
-        if path.startswith("/api/") and request.method not in SAFE_METHODS \
-                and request.headers.get("x-requested-with") != "qualix":
-            response: Response = JSONResponse({"detail": "Missing X-Requested-With: qualix"},
-                                              status_code=403)
+        if (
+            path.startswith("/api/")
+            and request.method not in SAFE_METHODS
+            and request.headers.get("x-requested-with") != "qualix"
+        ):
+            response: Response = JSONResponse(
+                {"detail": "Missing X-Requested-With: qualix"}, status_code=403
+            )
         else:
             response = await call_next(request)
         response.headers["Content-Security-Policy"] = DOCS_CSP if path == "/api/docs" else CSP
@@ -160,6 +197,7 @@ def create_app(settings: Settings) -> FastAPI:
             if not user.has(required):
                 raise HTTPException(403, f"This needs the {required} role")
             return user
+
         return dependency
 
     viewer, operator, admin = role("viewer"), role("operator"), role("admin")
@@ -180,9 +218,15 @@ def create_app(settings: Settings) -> FastAPI:
     @api.post("/auth/login")
     def login(body: LoginBody, request: Request, response: Response):
         user = auth.login(request, body.username, body.password)
-        response.set_cookie(COOKIE, auth.cookie(user), httponly=True, samesite="strict",
-                            secure=bool(settings.cookie_secure),
-                            max_age=int(settings.session_hours * 3600), path="/")
+        response.set_cookie(
+            COOKIE,
+            auth.cookie(user),
+            httponly=True,
+            samesite="strict",
+            secure=bool(settings.cookie_secure),
+            max_age=int(settings.session_hours * 3600),
+            path="/",
+        )
         audit(request, user, "login")
         return user.document(auth.mode)
 
@@ -200,12 +244,20 @@ def create_app(settings: Settings) -> FastAPI:
             profiles = _profiles(raw["content"], raw["format"])
         except Exception:  # an unreadable file shows up in /check
             pass
-        return {"project": graph["project"], "config": graph["config"],
-                "config_files": graph["config_files"], "archive_dir": graph["archive_dir"],
-                "profiles": profiles, "jobs": graph["jobs"],
-                "versions": {"qualix": cli.version(), "qualix_web": __version__,
-                             "protocol": graph.get("protocol_version")},
-                "limits": {"max_concurrent_runs": settings.max_concurrent_runs}}
+        return {
+            "project": graph["project"],
+            "config": graph["config"],
+            "config_files": graph["config_files"],
+            "archive_dir": graph["archive_dir"],
+            "profiles": profiles,
+            "jobs": graph["jobs"],
+            "versions": {
+                "qualix": cli.version(),
+                "qualix_web": __version__,
+                "protocol": graph.get("protocol_version"),
+            },
+            "limits": {"max_concurrent_runs": settings.max_concurrent_runs},
+        }
 
     @api.get("/graph")
     def graph(profile: List[str] = Query(default=[]), user: User = Depends(viewer)):
@@ -286,8 +338,12 @@ def create_app(settings: Settings) -> FastAPI:
         return run.summary()
 
     @api.get("/runs/{run_id}/events")
-    async def run_events(run_id: str, request: Request,
-                         after: int = Query(default=0, ge=0), user: User = Depends(viewer)):
+    async def run_events(
+        run_id: str,
+        request: Request,
+        after: int = Query(default=0, ge=0),
+        user: User = Depends(viewer),
+    ):
         run = runs.runs.get(run_id)
         if run is None:
             raise HTTPException(404, f"No live stream for run {run_id}")
@@ -352,17 +408,27 @@ def create_app(settings: Settings) -> FastAPI:
         return path, state.get("status") in FINAL_TASK
 
     @api.get("/runs/{run_id}/tasks/{task_id}/log")
-    def task_log(run_id: str, task_id: str, offset: int = Query(default=0, ge=0),
-                 limit: int = Query(default=65536, ge=1, le=4_000_000),
-                 user: User = Depends(viewer)):
+    def task_log(
+        run_id: str,
+        task_id: str,
+        offset: int = Query(default=0, ge=0),
+        limit: int = Query(default=65536, ge=1, le=4_000_000),
+        user: User = Depends(viewer),
+    ):
         path, finished = _log_state(run_id, task_id)
         text, next_offset, size, complete = read_chunk(path, offset, limit, finished)
-        return {"text": redact(text), "offset": offset, "next_offset": next_offset,
-                "size": size, "complete": complete}
+        return {
+            "text": redact(text),
+            "offset": offset,
+            "next_offset": next_offset,
+            "size": size,
+            "complete": complete,
+        }
 
     @api.get("/runs/{run_id}/tasks/{task_id}/log/stream")
-    async def task_log_stream(run_id: str, task_id: str, request: Request,
-                              user: User = Depends(viewer)):
+    async def task_log_stream(
+        run_id: str, task_id: str, request: Request, user: User = Depends(viewer)
+    ):
         loop = asyncio.get_running_loop()
         deadline = time.monotonic() + 30
         while True:  # the log appears when the task starts
@@ -381,10 +447,15 @@ def create_app(settings: Settings) -> FastAPI:
                 state = runs.task_state(run_id, task_id) or {}
                 finished = state.get("status") in FINAL_TASK
                 text, offset_next, _size, complete = await loop.run_in_executor(
-                    None, read_chunk, path, offset, 262144, finished)
+                    None, read_chunk, path, offset, 262144, finished
+                )
                 if text:
-                    yield {"event": "log", "data": json.dumps(
-                        {"text": redact(text), "offset": offset}, ensure_ascii=False)}
+                    yield {
+                        "event": "log",
+                        "data": json.dumps(
+                            {"text": redact(text), "offset": offset}, ensure_ascii=False
+                        ),
+                    }
                 offset = offset_next
                 if complete:
                     yield {"event": "end", "data": "{}"}
@@ -422,19 +493,26 @@ def create_app(settings: Settings) -> FastAPI:
 
     @api.put("/config")
     def put_config(body: ContentBody, request: Request, user: User = Depends(admin)):
-        result = config_errors(config_files.save, body.content, body.etag, body.file,
-                               user.name, body.message)
+        result = config_errors(
+            config_files.save, body.content, body.etag, body.file, user.name, body.message
+        )
         if not isinstance(result, Response):
             audit(request, user, "config.save", file=body.file or str(settings.config))
         return result
 
     @api.patch("/config/node")
     def patch_config(body: NodeBody, request: Request, user: User = Depends(admin)):
-        result = config_errors(config_files.patch, body.path, body.value, body.etag, body.file,
-                               user.name)
+        result = config_errors(
+            config_files.patch, body.path, body.value, body.etag, body.file, user.name
+        )
         if not isinstance(result, Response):
-            audit(request, user, "config.patch", file=body.file or str(settings.config),
-                  path=body.path)
+            audit(
+                request,
+                user,
+                "config.patch",
+                file=body.file or str(settings.config),
+                path=body.path,
+            )
         return result
 
     # -- workspace files ----------------------------------------------------------------------
@@ -452,8 +530,10 @@ def create_app(settings: Settings) -> FastAPI:
         for child in sorted(target.iterdir(), key=lambda p: (not p.is_dir(), p.name))[:2000]:
             if child.name.startswith(".qualix-web"):
                 continue
-            entry: Dict[str, Any] = {"name": child.name,
-                                     "type": "dir" if child.is_dir() else "file"}
+            entry: Dict[str, Any] = {
+                "name": child.name,
+                "type": "dir" if child.is_dir() else "file",
+            }
             if entry["type"] == "file":
                 entry["size"] = child.stat().st_size
             entries.append(entry)
@@ -473,15 +553,19 @@ def create_app(settings: Settings) -> FastAPI:
         except CLIError as exc:
             return JSONResponse({"status": "unavailable", "detail": str(exc)}, status_code=503)
         if document.get("kind") == "error":
-            return JSONResponse({"status": "invalid configuration",
-                                 "detail": document.get("errors")}, status_code=503)
+            return JSONResponse(
+                {"status": "invalid configuration", "detail": document.get("errors")},
+                status_code=503,
+            )
         return {"status": "ready", "valid": document.get("valid")}
 
     @app.get("/metrics", include_in_schema=False)
     def prometheus():
         counts = runs.counts()
-        return PlainTextResponse(metrics.render(counts["active"], counts["queued"]),
-                                 media_type="text/plain; version=0.0.4")
+        return PlainTextResponse(
+            metrics.render(counts["active"], counts["queued"]),
+            media_type="text/plain; version=0.0.4",
+        )
 
     # -- the single-page application ----------------------------------------------------------
     if STATIC.is_dir() and (STATIC / "index.html").is_file():
@@ -493,22 +577,33 @@ def create_app(settings: Settings) -> FastAPI:
                 raise HTTPException(404)
             candidate = (STATIC / path).resolve()
             if path and candidate.is_file() and STATIC.resolve() in candidate.parents:
-                headers = {"Cache-Control": "public, max-age=31536000, immutable"} \
-                    if "/assets/" in f"/{path}" else {}
+                headers = (
+                    {"Cache-Control": "public, max-age=31536000, immutable"}
+                    if "/assets/" in f"/{path}"
+                    else {}
+                )
                 return FileResponse(candidate, headers=headers)
             return FileResponse(index, headers={"Cache-Control": "no-cache"})
     else:
+
         @app.get("/", include_in_schema=False)
         def no_frontend():
-            return JSONResponse({"detail": "The frontend is not built (cd qualix-web/frontend && npm "
-                                 "ci && npm run build). The API is at /api/docs."})
+            return JSONResponse(
+                {
+                    "detail": "The frontend is not built (cd qualix-web/frontend && npm "
+                    "ci && npm run build). The API is at /api/docs."
+                }
+            )
 
     return app
 
 
 def _sse(event: Dict[str, Any]) -> Dict[str, Any]:
-    return {"id": str(event["id"]), "event": event["event"],
-            "data": json.dumps(event["data"], ensure_ascii=False)}
+    return {
+        "id": str(event["id"]),
+        "event": event["event"],
+        "data": json.dumps(event["data"], ensure_ascii=False),
+    }
 
 
 def _profiles(content: str, fmt: str) -> List[str]:

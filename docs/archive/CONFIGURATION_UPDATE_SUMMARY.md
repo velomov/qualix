@@ -19,7 +19,7 @@ class SubprojectConfig(BaseModel):
   - `plugin`: Specifies which plugin to use (replaces `type`)
   - `config`: Dict containing plugin-specific configuration
   - `depends`: List of action names that must execute first
-  
+
 - **Legacy Support:**
   - Old fields (`type`, `command`, `working_directory`, etc.) are maintained for backward compatibility
   - Automatic conversion from legacy fields to new `config` dict
@@ -28,11 +28,11 @@ class SubprojectConfig(BaseModel):
 #### Updated `RepositoryConfig` Class
 - **New Field:**
   - `subprojects`: Dict[str, SubprojectConfig] - keyed by module/component name
-  
+
 - **Legacy Fields Maintained:**
   - `plugins`: Legacy plugin list
   - `actions`: Legacy action list
-  
+
 - **Validation:**
   - Ensures subproject names match their dictionary keys
   - Validates that each subproject and action has required fields
@@ -184,10 +184,10 @@ Subproject: vsat-cli
   Actions: 2
 
 DRY RUN - Actions that would be executed:
-  ✓ libhop::build (custom) 
+  ✓ libhop::build (custom)
   ✓ libhop::unit-tests (junit)  depends on: build
   ✓ libhop::coverage (gcov)  depends on: unit-tests
-  ✓ vsat-cli::build (custom) 
+  ✓ vsat-cli::build (custom)
   ✓ vsat-cli::integration-tests (junit)  depends on: build
 ```
 

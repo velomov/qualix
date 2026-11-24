@@ -1,0 +1,33 @@
+# Checks run on every commit (install once with: make hooks). The same checks run in CI, so
+# a commit that passes here passes the lint job there.
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+        exclude: \.(svg|snap)$
+      - id: end-of-file-fixer
+      - id: check-yaml
+        exclude: ^qualix-web/demo/
+      - id: check-toml
+      - id: check-json
+        # tsconfig allows comments; test fixtures include deliberately invalid reports
+        exclude: (tsconfig.*\.json|\.vscode/|/tests/data/)
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: [--maxkb=1024]
+      - id: detect-private-key
+      - id: mixed-line-ending
+        args: [--fix=lf]
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+      - id: ruff-format
+
+  - repo: https://github.com/rhysd/actionlint
+    rev: v1.7.12
+    hooks:
+      - id: actionlint

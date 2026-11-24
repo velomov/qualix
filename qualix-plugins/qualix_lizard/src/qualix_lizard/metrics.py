@@ -17,7 +17,13 @@ REPORT_FORMAT_VERSION = 1
 
 _FILE_FIELDS = ("nloc", "token_count", "cyclomatic_complexity")
 _FUNCTION_FIELDS = (
-    "name", "long_name", "start_line", "end_line", "cyclomatic_complexity", "nloc", "token_count",
+    "name",
+    "long_name",
+    "start_line",
+    "end_line",
+    "cyclomatic_complexity",
+    "nloc",
+    "token_count",
     "parameter_count",
 )
 
@@ -29,27 +35,29 @@ def analyze(paths: List[str], exclude: List[str], languages: List[str]) -> Dict[
 
     files = []
     for info in lizard.analyze(paths, exclude_pattern=exclude, threads=1, lans=languages or None):
-        files.append({
-            "file": info.filename,
-            "nloc": info.nloc,
-            "token_count": info.token_count,
-            "cyclomatic_complexity": info.CCN,
-            "functions": [
-                {
-                    "name": function.name,
-                    "long_name": function.long_name,
-                    "start_line": function.start_line,
-                    "end_line": function.end_line,
-                    "cyclomatic_complexity": function.cyclomatic_complexity,
-                    "nloc": function.nloc,
-                    "token_count": function.token_count,
-                    "parameter_count": function.parameter_count,
-                    # Nesting depth needs lizard's nesting extension (it is 0 otherwise), so it
-                    # is not reported rather than stored as a misleading 0.
-                }
-                for function in info.function_list
-            ],
-        })
+        files.append(
+            {
+                "file": info.filename,
+                "nloc": info.nloc,
+                "token_count": info.token_count,
+                "cyclomatic_complexity": info.CCN,
+                "functions": [
+                    {
+                        "name": function.name,
+                        "long_name": function.long_name,
+                        "start_line": function.start_line,
+                        "end_line": function.end_line,
+                        "cyclomatic_complexity": function.cyclomatic_complexity,
+                        "nloc": function.nloc,
+                        "token_count": function.token_count,
+                        "parameter_count": function.parameter_count,
+                        # Nesting depth needs lizard's nesting extension (it is 0 otherwise), so it
+                        # is not reported rather than stored as a misleading 0.
+                    }
+                    for function in info.function_list
+                ],
+            }
+        )
     files.sort(key=lambda item: item["file"])
     return {
         "format": REPORT_FORMAT,
@@ -75,13 +83,20 @@ def parse_lizard_report(path: str) -> List[Dict[str, Any]]:
     records = [make_run(COMPLEXITY, "lizard", version, path, files_analyzed=len(files))]
     for item in files:
         file = item.get("file")
-        records.append(make_code_metrics(
-            "lizard", "file", file, **{key: item.get(key) for key in _FILE_FIELDS}
-        ))
+        records.append(
+            make_code_metrics(
+                "lizard", "file", file, **{key: item.get(key) for key in _FILE_FIELDS}
+            )
+        )
         for function in item.get("functions") or []:
-            records.append(make_code_metrics(
-                "lizard", "function", file, **{key: function.get(key) for key in _FUNCTION_FIELDS}
-            ))
+            records.append(
+                make_code_metrics(
+                    "lizard",
+                    "function",
+                    file,
+                    **{key: function.get(key) for key in _FUNCTION_FIELDS},
+                )
+            )
     return records
 
 
@@ -94,8 +109,13 @@ class LizardParser(MetricsParser):
     category = "analysis"
     icon = "chart-dots"
     docs_url = "https://github.com/terryyin/lizard"
-    examples = [{"with": "lizard", "files": "${out}/lizard.json",
-                 "thresholds": {"cyclomatic_complexity": 15}}]
+    examples = [
+        {
+            "with": "lizard",
+            "files": "${out}/lizard.json",
+            "thresholds": {"cyclomatic_complexity": 15},
+        }
+    ]
     default_files = [DEFAULT_REPORT]
 
     def parse_report(self, path: str, options) -> List[Dict[str, Any]]:

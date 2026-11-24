@@ -2,7 +2,6 @@
 
 from collections import Counter, defaultdict
 
-
 TASKS = ("build", "test", "lint")
 
 RECORDER = """\
@@ -60,7 +59,8 @@ def test_many_components_in_parallel(workspace):
     expected = {f"c{i:02d}:{t}" for i in range(40) for t in TASKS}
     assert set(outcomes) == expected
     assert {o.status for o in outcomes.values()} == {"success"}, [
-        (o.id, o.status, o.message) for o in outcomes.values() if o.status != "success"]
+        (o.id, o.status, o.message) for o in outcomes.values() if o.status != "success"
+    ]
 
     trace = read_trace(workspace)
     counts = Counter((task, what) for task, what, _ in trace)
@@ -126,26 +126,35 @@ def test_store_sink_one_event_per_parsing_task(workspace):
     for i in range(count):
         fail = '<testcase name="bad"><failure message="x"/></testcase>' if i % 3 == 0 else ""
         (reports / f"c{i:02d}-junit.xml").write_text(
-            JUNIT.format(name=f"c{i:02d}", i=i, fail=fail), encoding="utf-8")
+            JUNIT.format(name=f"c{i:02d}", i=i, fail=fail), encoding="utf-8"
+        )
     cmd = recorder(workspace)
     comps = {
-        f"c{i:02d}": {"tasks": {
-            "build": {"run": cmd},
-            "test": {"run": f"{cmd} 0.01", "needs": ["build"],
-                     "parse": {"with": "junit", "files": str(reports / f"c{i:02d}-junit.xml")}},
-        }}
+        f"c{i:02d}": {
+            "tasks": {
+                "build": {"run": cmd},
+                "test": {
+                    "run": f"{cmd} 0.01",
+                    "needs": ["build"],
+                    "parse": {"with": "junit", "files": str(reports / f"c{i:02d}-junit.xml")},
+                },
+            }
+        }
         for i in range(count)
     }
-    path = workspace.config({
-        "plugins": ["qualix_junit"],
-        "archive_dir": "archive",
-        "sinks": {"history": {"use": "store", "target": "history.json"}},
-        "components": comps,
-    })
+    path = workspace.config(
+        {
+            "plugins": ["qualix_junit"],
+            "archive_dir": "archive",
+            "sinks": {"history": {"use": "store", "target": "history.json"}},
+            "components": comps,
+        }
+    )
     _, outcomes, _ = workspace.run(path, jobs=8)
 
     assert all(o.status == "success" for o in outcomes.values()), [
-        (o.id, o.status, o.message) for o in outcomes.values() if o.status != "success"]
+        (o.id, o.status, o.message) for o in outcomes.values() if o.status != "success"
+    ]
     events = workspace.events("history.json")
     unit = [e for e in events if e["report_type"] == "unit_test"]
     assert len(unit) == count

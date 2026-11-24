@@ -21,8 +21,9 @@ from qualix.engine.config import Task
 def _git_state(directory: Path) -> Optional[str]:
     def git(*args: str) -> Optional[str]:
         try:
-            result = subprocess.run(["git", "-C", str(directory), *args], capture_output=True,
-                                    text=True, timeout=60)
+            result = subprocess.run(
+                ["git", "-C", str(directory), *args], capture_output=True, text=True, timeout=60
+            )
         except (OSError, subprocess.TimeoutExpired):
             return None
         return result.stdout if result.returncode == 0 else None
@@ -38,8 +39,9 @@ def _git_state(directory: Path) -> Optional[str]:
 def fingerprint(task: Task) -> Optional[str]:
     """None when changes cannot be detected (no inputs and not in a git work tree)."""
     digest = hashlib.sha256()
-    digest.update(json.dumps(task.spec.model_dump(mode="json", by_alias=True),
-                             sort_keys=True).encode())
+    digest.update(
+        json.dumps(task.spec.model_dump(mode="json", by_alias=True), sort_keys=True).encode()
+    )
     digest.update(str(task.cwd).encode())
     if task.spec.inputs:
         for pattern in task.spec.inputs:
@@ -81,8 +83,9 @@ class TaskCache:
 
 def definition_hash(task: Task) -> str:
     digest = hashlib.sha256()
-    digest.update(json.dumps(task.spec.model_dump(mode="json", by_alias=True),
-                             sort_keys=True).encode())
+    digest.update(
+        json.dumps(task.spec.model_dump(mode="json", by_alias=True), sort_keys=True).encode()
+    )
     digest.update(str(task.cwd).encode())
     return digest.hexdigest()
 

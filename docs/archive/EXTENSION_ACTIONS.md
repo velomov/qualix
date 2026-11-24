@@ -162,7 +162,7 @@ The system maintains backward compatibility with single-action extensions:
 ```json
 {
   "name": "old-style-action",
-  "extension": "junit",  
+  "extension": "junit",
   "config": { ... }
 }
 ```
@@ -178,12 +178,12 @@ from qualix.plugins.base import get_extension_registry
 
 def setup(registry=None):
     registry = registry or get_extension_registry()
-    
+
     # Register multiple action handlers
     registry.register_action("myext", "parse", MyParseAction)
     registry.register_action("myext", "run", MyRunAction)
     registry.register_action("myext", "validate", MyValidateAction)
-    
+
     return {"version": "1.0.0", "parallel_read_safe": True}
 ```
 

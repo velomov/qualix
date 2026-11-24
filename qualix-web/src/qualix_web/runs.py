@@ -131,10 +131,17 @@ class WebRun:
 
     def summary(self) -> Dict[str, Any]:
         return {
-            "run_id": self.run_id, "status": self.status, "source": "web", "user": self.user,
-            "created": self.created, "started": self.started, "finished": self.finished,
-            "request": self.request, "selection": [t["id"] for t in self.plan],
-            "counts": dict(self.counts) or _count(self.tasks), "exit_code": self.exit_code,
+            "run_id": self.run_id,
+            "status": self.status,
+            "source": "web",
+            "user": self.user,
+            "created": self.created,
+            "started": self.started,
+            "finished": self.finished,
+            "request": self.request,
+            "selection": [t["id"] for t in self.plan],
+            "counts": dict(self.counts) or _count(self.tasks),
+            "exit_code": self.exit_code,
             "message": self.message,
         }
 
@@ -144,29 +151,47 @@ class WebRun:
             self.status, self.started = "running", time
             self.plan = list(message.get("tasks") or [])
             for planned in self.plan:
-                self.tasks[planned["id"]] = {"task": planned["id"], "status": "queued",
-                                             "run_id": self.run_id}
+                self.tasks[planned["id"]] = {
+                    "task": planned["id"],
+                    "status": "queued",
+                    "run_id": self.run_id,
+                }
         elif kind == "task_started":
             self.tasks.setdefault(message["task"], {"task": message["task"]}).update(
-                status="running", started=time, log=message.get("log"), run_id=self.run_id)
+                status="running", started=time, log=message.get("log"), run_id=self.run_id
+            )
         elif kind == "task_finished":
             state = self.tasks.setdefault(message["task"], {"task": message["task"]})
             state.update({k: v for k, v in message.items() if k not in ("type", "time")})
             state["finished"] = time
             state["run_id"] = self.run_id
         elif kind == "sink_started":
-            self.sinks[message["sink"]] = {"status": "running", "duration_sec": None,
-                                           "error": None, "messages": []}
+            self.sinks[message["sink"]] = {
+                "status": "running",
+                "duration_sec": None,
+                "error": None,
+                "messages": [],
+            }
         elif kind == "sink_progress":
             self.sinks.setdefault(message["sink"], {"status": "running", "messages": []})[
-                "messages"].append(message.get("message", ""))
+                "messages"
+            ].append(message.get("message", ""))
         elif kind == "sink_finished":
             sink = self.sinks.setdefault(message["sink"], {"messages": []})
-            sink.update(status="error" if message.get("error") else "success",
-                        duration_sec=message.get("duration_sec"), error=message.get("error"))
+            sink.update(
+                status="error" if message.get("error") else "success",
+                duration_sec=message.get("duration_sec"),
+                error=message.get("error"),
+            )
         elif kind == "message":
-            self.messages.append({"time": time, "level": message.get("level"),
-                                  "text": message.get("text"), "task": message.get("task")})
+            self.messages.append(
+                {
+                    "time": time,
+                    "level": message.get("level"),
+                    "text": message.get("text"),
+                    "task": message.get("task"),
+                }
+            )
         elif kind == "run_finished":
             self.status = message.get("status", "error")
             self.exit_code = message.get("exit_code")
@@ -232,10 +257,17 @@ def _pid_alive(pid: Optional[int]) -> bool:
 
 
 class RunManager:
-    def __init__(self, command: List[str], config: Path, state_dir: Path,
-                 archive_dir: Callable[[], Path], bus: EventBus, max_concurrent: int = 2,
-                 max_queued: int = 20, on_finished: Optional[Callable[[WebRun], None]] = None
-                 ) -> None:
+    def __init__(
+        self,
+        command: List[str],
+        config: Path,
+        state_dir: Path,
+        archive_dir: Callable[[], Path],
+        bus: EventBus,
+        max_concurrent: int = 2,
+        max_queued: int = 20,
+        on_finished: Optional[Callable[[WebRun], None]] = None,
+    ) -> None:
         self.command = command
         self.config = config
         self.directory = state_dir / "runs"
@@ -275,9 +307,18 @@ class RunManager:
             run.cancel_requested = True
             if run in self.pending:
                 self.pending.remove(run)
-                self._record(run, {"type": "run_finished", "time": now(), "run_id": run_id,
-                                   "status": "cancelled", "exit_code": 130, "counts": {},
-                                   "message": "cancelled before it started"})
+                self._record(
+                    run,
+                    {
+                        "type": "run_finished",
+                        "time": now(),
+                        "run_id": run_id,
+                        "status": "cancelled",
+                        "exit_code": 130,
+                        "counts": {},
+                        "message": "cancelled before it started",
+                    },
+                )
                 return True
             process = run.process
         if process and process.poll() is None:
@@ -288,16 +329,23 @@ class RunManager:
         detail = self.detail(run_id)
         if detail is None:
             return None
-        failed = [tid for tid, state in detail["tasks"].items()
-                  if state.get("status") in ("failed", "error", "blocked", "cancelled")
-                  or (state.get("status") == "success" and state.get("ok") is False)]
+        failed = [
+            tid
+            for tid, state in detail["tasks"].items()
+            if state.get("status") in ("failed", "error", "blocked", "cancelled")
+            or (state.get("status") == "success" and state.get("ok") is False)
+        ]
         if not failed:
             return None
         previous = detail["run"].get("request") or {}
-        return RunRequest(selectors=failed, mode="deps", reuse=run_id,
-                          profiles=previous.get("profiles", []),
-                          no_sinks=previous.get("no_sinks", False),
-                          sinks=previous.get("sinks"))
+        return RunRequest(
+            selectors=failed,
+            mode="deps",
+            reuse=run_id,
+            profiles=previous.get("profiles", []),
+            no_sinks=previous.get("no_sinks", False),
+            sinks=previous.get("sinks"),
+        )
 
     def shutdown(self, timeout: float = 10.0) -> None:
         with self._lock:
@@ -317,8 +365,9 @@ class RunManager:
         while self.pending and len(self.active) < self.max_concurrent:
             run = self.pending.popleft()
             self.active[run.run_id] = run
-            threading.Thread(target=self._execute, args=(run,), name=f"run-{run.run_id}",
-                             daemon=True).start()
+            threading.Thread(
+                target=self._execute, args=(run,), name=f"run-{run.run_id}", daemon=True
+            ).start()
 
     def _execute(self, run: WebRun) -> None:
         request = RunRequest.model_validate(run.request)
@@ -330,9 +379,15 @@ class RunManager:
         finished = False
         try:
             with stderr_path.open("w", encoding="utf-8") as stderr:
-                process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=stderr,
-                                           cwd=self.config.parent, text=True, bufsize=1,
-                                           start_new_session=True)
+                process = subprocess.Popen(
+                    command,
+                    stdout=subprocess.PIPE,
+                    stderr=stderr,
+                    cwd=self.config.parent,
+                    text=True,
+                    bufsize=1,
+                    start_new_session=True,
+                )
                 with self._lock:
                     run.process = process
                     if run.cancel_requested:
@@ -345,23 +400,44 @@ class RunManager:
                     try:
                         message = json.loads(line)
                     except ValueError:
-                        message = {"type": "message", "time": now(), "run_id": run.run_id,
-                                   "level": "warning", "text": line[:2000]}
+                        message = {
+                            "type": "message",
+                            "time": now(),
+                            "run_id": run.run_id,
+                            "level": "warning",
+                            "text": line[:2000],
+                        }
                     if isinstance(message, dict) and message.get("type"):
                         finished = finished or message["type"] == "run_finished"
                         self._record(run, message)
                 code = process.wait()
             if not finished:
                 tail = _tail(stderr_path)
-                self._record(run, {
-                    "type": "run_finished", "time": now(), "run_id": run.run_id,
-                    "status": "cancelled" if run.cancel_requested else "error",
-                    "exit_code": code, "counts": {},
-                    "message": tail or f"qualix exited with {code}"})
+                self._record(
+                    run,
+                    {
+                        "type": "run_finished",
+                        "time": now(),
+                        "run_id": run.run_id,
+                        "status": "cancelled" if run.cancel_requested else "error",
+                        "exit_code": code,
+                        "counts": {},
+                        "message": tail or f"qualix exited with {code}",
+                    },
+                )
         except Exception as exc:  # the CLI could not even start
-            self._record(run, {"type": "run_finished", "time": now(), "run_id": run.run_id,
-                               "status": "error", "exit_code": -1, "counts": {},
-                               "message": f"cannot start qualix: {exc}"})
+            self._record(
+                run,
+                {
+                    "type": "run_finished",
+                    "time": now(),
+                    "run_id": run.run_id,
+                    "status": "error",
+                    "exit_code": -1,
+                    "counts": {},
+                    "message": f"cannot start qualix: {exc}",
+                },
+            )
         finally:
             with self._lock:
                 run.process = None
@@ -383,17 +459,19 @@ class RunManager:
         run.bus.publish("message", event)
         kind = message["type"]
         if kind in ("task_started", "task_finished"):
-            self.bus.publish("task", dict(run.tasks.get(message["task"], {}),
-                                          run_id=run.run_id))
+            self.bus.publish("task", dict(run.tasks.get(message["task"], {}), run_id=run.run_id))
         if kind in ("run_queued", "run_started", "run_finished"):
             self.bus.publish("run", run.summary())
 
     # -- persistence --------------------------------------------------------------------------
     def _save_meta(self, run: WebRun) -> None:
-        meta = {"run_id": run.run_id, "request": run.request, "user": run.user,
-                "created": run.created}
-        (self.directory / f"{run.run_id}.meta.json").write_text(json.dumps(meta),
-                                                                 encoding="utf-8")
+        meta = {
+            "run_id": run.run_id,
+            "request": run.request,
+            "user": run.user,
+            "created": run.created,
+        }
+        (self.directory / f"{run.run_id}.meta.json").write_text(json.dumps(meta), encoding="utf-8")
 
     def _load_history(self) -> None:
         for meta_path in sorted(self.directory.glob("*.meta.json"))[-500:]:
@@ -409,9 +487,18 @@ class RunManager:
             except (OSError, ValueError, KeyError):
                 continue
             if not run.done:  # the server stopped while it ran
-                self._record(run, {"type": "run_finished", "time": now(), "run_id": run.run_id,
-                                   "status": "error", "exit_code": -1, "counts": {},
-                                   "message": "interrupted: the server restarted"})
+                self._record(
+                    run,
+                    {
+                        "type": "run_finished",
+                        "time": now(),
+                        "run_id": run.run_id,
+                        "status": "error",
+                        "exit_code": -1,
+                        "counts": {},
+                        "message": "interrupted: the server restarted",
+                    },
+                )
             self.runs[run.run_id] = run
 
     # -- queries ------------------------------------------------------------------------------
@@ -429,19 +516,38 @@ class RunManager:
         run = self.runs.get(run_id)
         if run is not None:
             with run.lock:
-                return {"run": run.summary(), "tasks": json.loads(json.dumps(run.tasks)),
-                        "plan": list(run.plan), "sinks": json.loads(json.dumps(run.sinks)),
-                        "messages": list(run.messages)}
+                return {
+                    "run": run.summary(),
+                    "tasks": json.loads(json.dumps(run.tasks)),
+                    "plan": list(run.plan),
+                    "sinks": json.loads(json.dumps(run.sinks)),
+                    "messages": list(run.messages),
+                }
         for manifest in self.manifests.load():
             if manifest.get("run_id") == run_id:
-                tasks = {tid: _task_state(tid, entry, run_id, manifest)
-                         for tid, entry in (manifest.get("tasks") or {}).items()}
-                plan = [{"id": tid, "component": tid.split(":", 1)[0] if ":" in tid else None,
-                         "name": tid.split(":", 1)[-1], "needs": [], "after": [],
-                         "explicit": True, "reuse": False}
-                        for tid in manifest.get("selection") or []]
-                return {"run": _manifest_summary(manifest), "tasks": tasks, "plan": plan,
-                        "sinks": {}, "messages": []}
+                tasks = {
+                    tid: _task_state(tid, entry, run_id, manifest)
+                    for tid, entry in (manifest.get("tasks") or {}).items()
+                }
+                plan = [
+                    {
+                        "id": tid,
+                        "component": tid.split(":", 1)[0] if ":" in tid else None,
+                        "name": tid.split(":", 1)[-1],
+                        "needs": [],
+                        "after": [],
+                        "explicit": True,
+                        "reuse": False,
+                    }
+                    for tid in manifest.get("selection") or []
+                ]
+                return {
+                    "run": _manifest_summary(manifest),
+                    "tasks": tasks,
+                    "plan": plan,
+                    "sinks": {},
+                    "messages": [],
+                }
         return None
 
     def session(self) -> Dict[str, Any]:
@@ -455,8 +561,7 @@ class RunManager:
                 if status in FINAL_TASK or (status == "running" and alive):
                     states[tid] = _task_state(tid, entry, manifest["run_id"], manifest)
         with self._lock:
-            active = sorted((r for r in self.runs.values() if not r.done),
-                            key=lambda r: r.run_id)
+            active = sorted((r for r in self.runs.values() if not r.done), key=lambda r: r.run_id)
             for run in active:
                 with run.lock:
                     for tid, state in run.tasks.items():
@@ -482,8 +587,9 @@ class RunManager:
             return {"active": len(self.active), "queued": len(self.pending)}
 
 
-def _task_state(task_id: str, entry: Dict[str, Any], run_id: str,
-                manifest: Dict[str, Any]) -> Dict[str, Any]:
+def _task_state(
+    task_id: str, entry: Dict[str, Any], run_id: str, manifest: Dict[str, Any]
+) -> Dict[str, Any]:
     state = {key: value for key, value in entry.items() if key != "key"}
     state.update(task=task_id, run_id=run_id)
     if state.get("status") == "running" and manifest.get("status") not in (None, "running"):
@@ -497,11 +603,18 @@ def _manifest_summary(manifest: Dict[str, Any]) -> Dict[str, Any]:
         status = "error"
     tasks = manifest.get("tasks") or {}
     return {
-        "run_id": manifest.get("run_id"), "status": status, "source": "cli", "user": None,
-        "created": manifest.get("started"), "started": manifest.get("started"),
-        "finished": manifest.get("finished"), "request": None,
-        "selection": list(manifest.get("selection") or []), "counts": _count(tasks),
-        "exit_code": None, "message": "interrupted" if status == "error" else "",
+        "run_id": manifest.get("run_id"),
+        "status": status,
+        "source": "cli",
+        "user": None,
+        "created": manifest.get("started"),
+        "started": manifest.get("started"),
+        "finished": manifest.get("finished"),
+        "request": None,
+        "selection": list(manifest.get("selection") or []),
+        "counts": _count(tasks),
+        "exit_code": None,
+        "message": "interrupted" if status == "error" else "",
     }
 
 

@@ -59,8 +59,16 @@ class DirectoryLocks:
                     fcntl.flock(handle, fcntl.LOCK_EX)
                 handle.seek(0)
                 handle.truncate()
-                handle.write(json.dumps({"pid": os.getpid(), "owner": self.owner,
-                                         "directory": directory, "since": time.time()}))
+                handle.write(
+                    json.dumps(
+                        {
+                            "pid": os.getpid(),
+                            "owner": self.owner,
+                            "directory": directory,
+                            "since": time.time(),
+                        }
+                    )
+                )
                 handle.flush()
                 self._handles.append(handle)
         except BaseException:
@@ -77,7 +85,7 @@ class DirectoryLocks:
                 handle.close()
         self._handles = []
 
-    def __enter__(self) -> "DirectoryLocks":
+    def __enter__(self) -> DirectoryLocks:
         return self
 
     def __exit__(self, *exc) -> None:
@@ -97,5 +105,7 @@ def _read_owner(path: Path) -> str:
 
 def held_by(directory: Path) -> Optional[str]:
     """Owner of ``directory``'s lock, or None (used by tests and diagnostics)."""
-    path = lock_directory() / (hashlib.sha1(str(directory.resolve()).encode()).hexdigest() + ".lock")
+    path = lock_directory() / (
+        hashlib.sha1(str(directory.resolve()).encode()).hexdigest() + ".lock"
+    )
     return _read_owner(path) if path.exists() and path.read_text(encoding="utf-8") else None

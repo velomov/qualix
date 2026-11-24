@@ -8,18 +8,25 @@ PLUGINS := $(wildcard qualix-plugins/*)
 EDITABLE := -e "qualix-core[dev,postgresql,mariadb]" $(foreach p,$(PLUGINS),-e $(p)) \
             -e "qualix-cli[dev]" -e "qualix-web[dev]"
 
-.PHONY: help install frontend test test-core test-cli test-web test-frontend coverage lint \
-        format docker dev-db clean
+MYPY_TARGETS := qualix-core/src/qualix qualix-cli/src/qualix_cli qualix-web/src/qualix_web \
+                $(foreach p,$(PLUGINS),$(p)/src/$(notdir $(p)))
+
+.PHONY: help install frontend check test test-core test-cli test-web test-frontend coverage \
+        lint format typecheck versions docker dev-db hooks clean
 
 help:
 	@echo "make install        editable install of every package (+ test tools)"
 	@echo "make frontend       build the web UI into qualix-web/src/qualix_web/static"
+	@echo "make check          everything CI checks: lint, types, versions, all tests"
 	@echo "make test           all test suites (core, cli, web, frontend)"
 	@echo "make test-core      qualix-core (engine, data model, plugins)"
 	@echo "make test-cli       the qualix command"
 	@echo "make test-web       qualix-web backend"
 	@echo "make coverage       core and plugins with an HTML report (htmlcov/)"
-	@echo "make lint / format  flake8 + mypy / black + isort"
+	@echo "make lint           ruff: lint and formatting check (no changes)"
+	@echo "make format         ruff: fix what can be fixed and format"
+	@echo "make typecheck      mypy on every package"
+	@echo "make hooks          install the git pre-commit hooks"
 	@echo "make docker         build the qualix-web image"
 	@echo "make dev-db         start the local MariaDB (dev/compose.yaml)"
 	@echo "make clean          remove caches and build artifacts"
@@ -48,13 +55,24 @@ coverage:
 	cd qualix-core && $(PYTEST) --cov=qualix $(foreach p,$(PLUGINS),--cov=$(notdir $(p))) \
 		--cov-report=html:../htmlcov --cov-report=term-missing
 
+check: lint typecheck versions test
+
 lint:
-	flake8 qualix-core/src qualix-cli/src qualix-web/src qualix-plugins
-	mypy qualix-core/src/qualix
+	ruff check .
+	ruff format --check .
 
 format:
-	black qualix-core qualix-cli qualix-web/src qualix-web/tests qualix-plugins
-	isort qualix-core qualix-cli qualix-web/src qualix-web/tests qualix-plugins
+	ruff check --fix .
+	ruff format .
+
+typecheck:
+	mypy $(MYPY_TARGETS)
+
+versions:
+	python3 dev/check_versions.py
+
+hooks:
+	pre-commit install
 
 docker:
 	docker build -f qualix-web/Dockerfile -t qualix-web .

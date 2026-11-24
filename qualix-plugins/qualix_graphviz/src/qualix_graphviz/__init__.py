@@ -23,5 +23,11 @@ def setup(app):
     return {"version": _version("qualix-graphviz"), "api_version": 1}
 
 
-__all__ = ["setup", "GraphvizOptions", "GraphvizParser", "parse_dot", "CMAKE_NODE_KINDS",
-           "CMAKE_EDGE_SCOPES"]
+__all__ = [
+    "setup",
+    "GraphvizOptions",
+    "GraphvizParser",
+    "parse_dot",
+    "CMAKE_NODE_KINDS",
+    "CMAKE_EDGE_SCOPES",
+]

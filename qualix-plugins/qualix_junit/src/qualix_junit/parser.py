@@ -17,13 +17,13 @@ def parse_junit_xml(xml_file: str) -> List[Dict[str, Any]]:
         root = tree.getroot()
 
         results: List[Dict[str, Any]] = []
-        
+
         # Handle both <testsuites> wrapper and direct <testsuite> root
         testsuites = root.findall(".//testsuite")
         if not testsuites and root.tag == "testsuite":
             # Root itself is a testsuite
             testsuites = [root]
-        
+
         for testsuite in testsuites:
             suite_name = testsuite.get("name", "unknown")
 
@@ -33,8 +33,10 @@ def parse_junit_xml(xml_file: str) -> List[Dict[str, Any]]:
                 try:
                     time = float(testcase.get("time") or 0)
                 except ValueError:
-                    raise ValueError(f"Failed to parse JUnit XML {xml_file}: invalid time "
-                                     f"{testcase.get('time')!r} of {test_name}") from None
+                    raise ValueError(
+                        f"Failed to parse JUnit XML {xml_file}: invalid time "
+                        f"{testcase.get('time')!r} of {test_name}"
+                    ) from None
 
                 failure = testcase.find("failure")
                 error = testcase.find("error")
@@ -57,17 +59,19 @@ def parse_junit_xml(xml_file: str) -> List[Dict[str, Any]]:
                     message = ""
                     details = ""
 
-                results.append({
-                    "suite": suite_name,
-                    "test": test_name,
-                    "classname": classname,
-                    "status": status,
-                    "time": time,
-                    "message": message,
-                    "details": details,
-                    "source_file": xml_file,
-                    "timestamp": datetime.now(timezone.utc).isoformat()
-                })
+                results.append(
+                    {
+                        "suite": suite_name,
+                        "test": test_name,
+                        "classname": classname,
+                        "status": status,
+                        "time": time,
+                        "message": message,
+                        "details": details,
+                        "source_file": xml_file,
+                        "timestamp": datetime.now(timezone.utc).isoformat(),
+                    }
+                )
 
         return results
 

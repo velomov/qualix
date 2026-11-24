@@ -145,14 +145,14 @@ class MyPlugin(Plugin):
     @property
     def plugin_type(self) -> str:
         return "my_plugin"
-    
+
     def validate_config(self) -> bool:
         return "command" in self.config
-    
+
     def execute(self, working_dir: str, output_dir: str) -> Dict[str, Any]:
         # Run your command/logic
         return {"status": "success"}
-    
+
     def parse_results(self, output_dir: str) -> List[Dict[str, Any]]:
         # Parse and return results
         return []

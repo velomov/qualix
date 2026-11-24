@@ -14,9 +14,14 @@ from qualix_confluence.reports import rendered
 WORKDIR = "/build/tmp/work/rsp/1.0-r0"
 
 
-def _gcc_diag(file, line, kind="warning", option="-Wunused-function", message="'f' defined but not used"):
+def _gcc_diag(
+    file, line, kind="warning", option="-Wunused-function", message="'f' defined but not used"
+):
     return {
-        "kind": kind, "message": message, "option": option, "column-origin": 1,
+        "kind": kind,
+        "message": message,
+        "option": option,
+        "column-origin": 1,
         "children": [{"kind": "note", "message": "declared here", "locations": []}],
         "locations": [{"caret": {"file": file, "line": line, "column": 13, "display-column": 13}}],
     }
@@ -58,9 +63,14 @@ def _build_dir(tmp_path):
     a.mkdir(parents=True)
     b.mkdir(parents=True)
     # The header warning is reported by both TUs of vsat_rsp_a and by vsat_rsp_b.
-    (a / "a.c.o.diag.json").write_text(json.dumps([
-        _gcc_diag(HEADER, 3), _gcc_diag(SOURCE, 10, "error", None, "'x' undeclared"),
-    ]))
+    (a / "a.c.o.diag.json").write_text(
+        json.dumps(
+            [
+                _gcc_diag(HEADER, 3),
+                _gcc_diag(SOURCE, 10, "error", None, "'x' undeclared"),
+            ]
+        )
+    )
     (a / "a2.c.o.diag.json").write_text(json.dumps([_gcc_diag(HEADER, 3)]))
     (b / "b.c.o.diag.json").write_text(json.dumps([_gcc_diag(HEADER, 3)]))
     (b / "empty.c.o.diag.json").write_text("")
@@ -117,20 +127,33 @@ def _config(workspace, tmp_path, project, db_url, build, plugins=(), extra_tasks
     dot_dir.mkdir(exist_ok=True)
     (dot_dir / "rsp-dependencies.dot").write_text(CMAKE_DOT)
     common = {"cwd": str(repo), "metadata": {"component": "rsp"}}
-    return workspace.config({
-        "project": project, "plugins": ["qualix_gcc", "qualix_graphviz", *plugins],
-        "archive_dir": str(tmp_path),
-        "sinks": {"history": {"use": "store", "target": str(tmp_path / "reports.json")},
-                  "db": {"use": "store", "target": db_url}},
-        "tasks": {
-            "rsp-build-diagnostics": {**common, "parse": {
-                "with": "gcc", "files": f"{build}/**/*.diag.json", "source_root": str(repo),
-                "path_map": {WORKDIR: str(repo)}}},
-            "rsp-dependencies": {**common, "parse": {
-                "with": "graphviz", "files": str(dot_dir / "rsp-dependencies.dot")}},
-            **(extra_tasks or {}),
-        },
-    })
+    return workspace.config(
+        {
+            "project": project,
+            "plugins": ["qualix_gcc", "qualix_graphviz", *plugins],
+            "archive_dir": str(tmp_path),
+            "sinks": {
+                "history": {"use": "store", "target": str(tmp_path / "reports.json")},
+                "db": {"use": "store", "target": db_url},
+            },
+            "tasks": {
+                "rsp-build-diagnostics": {
+                    **common,
+                    "parse": {
+                        "with": "gcc",
+                        "files": f"{build}/**/*.diag.json",
+                        "source_root": str(repo),
+                        "path_map": {WORKDIR: str(repo)},
+                    },
+                },
+                "rsp-dependencies": {
+                    **common,
+                    "parse": {"with": "graphviz", "files": str(dot_dir / "rsp-dependencies.dot")},
+                },
+                **(extra_tasks or {}),
+            },
+        }
+    )
 
 
 def _run(workspace, config, task):
@@ -159,44 +182,78 @@ def test_runner_stores_build_events_rows_and_views(db_url, project, workspace, t
     assert graph["data"]["dependency_summary"]["nodes"] == 6
     assert graph["raw_reports"][0]["name"] == "rsp-dependencies.dot"
 
-    rows = _rows(db_url, "SELECT * FROM build_diagnostics_flat WHERE project = :p "
-                         "ORDER BY line_no, build_target", p=project)
-    assert [(r["build_target"], r["file"], r["line_no"], r["severity"], r["occurrences"]) for r in rows] == [
+    rows = _rows(
+        db_url,
+        "SELECT * FROM build_diagnostics_flat WHERE project = :p ORDER BY line_no, build_target",
+        p=project,
+    )
+    assert [
+        (r["build_target"], r["file"], r["line_no"], r["severity"], r["occurrences"]) for r in rows
+    ] == [
         ("vsat_rsp_a", "access/app/rsp/src/a/a.h", 3, "warning", 2),
         ("vsat_rsp_b", "access/app/rsp/src/a/a.h", 3, "warning", 1),
         ("vsat_rsp_a", "access/app/rsp/src/a/a.c", 10, "error", 1),
     ]
     assert rows[0]["component"] == "rsp" and rows[0]["rule_id"] == "-Wunused-function"
-    nodes = _rows(db_url, "SELECT name, kind, fan_in, fan_out FROM dependency_nodes_flat "
-                          "WHERE project = :p ORDER BY name", p=project)
+    nodes = _rows(
+        db_url,
+        "SELECT name, kind, fan_in, fan_out FROM dependency_nodes_flat "
+        "WHERE project = :p ORDER BY name",
+        p=project,
+    )
     assert ("rsp", "executable", 0, 2) in [tuple(n.values()) for n in nodes]
     # A second build of the graph: only the latest one is in dependency_nodes_latest.
     _ok(workspace, config, "rsp-dependencies")
-    latest = _rows(db_url, "SELECT name, dependents_count, dependencies_count FROM dependency_nodes_latest "
-                           "WHERE project = :p ORDER BY name", p=project)
+    latest = _rows(
+        db_url,
+        "SELECT name, dependents_count, dependencies_count FROM dependency_nodes_latest "
+        "WHERE project = :p ORDER BY name",
+        p=project,
+    )
     assert len(latest) == 6
     assert ("logger::logger", 1, 1) in [tuple(r.values()) for r in latest]
     assert ("rsp", 0, 2) in [tuple(r.values()) for r in latest]
-    [rsp] = _rows(db_url, "SELECT module_key FROM dependency_nodes_latest WHERE project = :p "
-                          "AND name = 'rsp'", p=project)
-    links = _rows(db_url, "SELECT direction, linked_name, linked_kind, scope FROM dependency_links_latest "
-                          "WHERE module_key = :k ORDER BY direction, linked_name", k=rsp["module_key"])
+    [rsp] = _rows(
+        db_url,
+        "SELECT module_key FROM dependency_nodes_latest WHERE project = :p AND name = 'rsp'",
+        p=project,
+    )
+    links = _rows(
+        db_url,
+        "SELECT direction, linked_name, linked_kind, scope FROM dependency_links_latest "
+        "WHERE module_key = :k ORDER BY direction, linked_name",
+        k=rsp["module_key"],
+    )
     assert [tuple(r.values()) for r in links] == [
         ("depends_on", "m", "external", "private"),
         ("depends_on", "vsat_rsp_chain", "static_library", "private"),
     ]
-    [logger] = _rows(db_url, "SELECT module_key FROM dependency_nodes_latest WHERE project = :p "
-                             "AND name = 'logger::logger'", p=project)
-    links = _rows(db_url, "SELECT direction, linked_name FROM dependency_links_latest "
-                          "WHERE module_key = :k ORDER BY direction", k=logger["module_key"])
+    [logger] = _rows(
+        db_url,
+        "SELECT module_key FROM dependency_nodes_latest WHERE project = :p "
+        "AND name = 'logger::logger'",
+        p=project,
+    )
+    links = _rows(
+        db_url,
+        "SELECT direction, linked_name FROM dependency_links_latest "
+        "WHERE module_key = :k ORDER BY direction",
+        k=logger["module_key"],
+    )
     assert [tuple(r.values()) for r in links] == [
-        ("depends_on", "Threads::Threads"), ("used_by", "vsat_rsp_chain"),
+        ("depends_on", "Threads::Threads"),
+        ("used_by", "vsat_rsp_chain"),
     ]
-    edges = _rows(db_url, "SELECT source, target, scope FROM dependency_edges_flat WHERE project = :p",
-                  p=project)
+    edges = _rows(
+        db_url,
+        "SELECT source, target, scope FROM dependency_edges_flat WHERE project = :p",
+        p=project,
+    )
     assert len(edges) == 8  # two builds of the same 4 links
     # Build events never reach the analysis or the test/coverage views.
-    assert _rows(db_url, "SELECT * FROM component_analysis_daily WHERE project = :p", p=project) == []
+    assert (
+        _rows(db_url, "SELECT * FROM component_analysis_daily WHERE project = :p", p=project) == []
+    )
     assert _rows(db_url, "SELECT * FROM component_daily WHERE project = :p", p=project) == []
     assert not any(rendered(event) for event in events)
 
@@ -220,13 +277,31 @@ def test_another_compiler_shares_the_diagnostics_table(db_url, project, workspac
     out = tmp_path / "rust"
     out.mkdir()
     (out / "rustc.json").write_text("{}")
-    config = _config(workspace, tmp_path, project, db_url, _build_dir(tmp_path), plugins=["tools/rustc.py"],
-                     extra_tasks={"crate-build-diagnostics": {
-                         "cwd": str(tmp_path / "repo"), "metadata": {"component": "crate"},
-                         "parse": {"with": "rustc", "files": str(out / "rustc.json"),
-                                   "source_root": str(tmp_path / "repo")}}})
+    config = _config(
+        workspace,
+        tmp_path,
+        project,
+        db_url,
+        _build_dir(tmp_path),
+        plugins=["tools/rustc.py"],
+        extra_tasks={
+            "crate-build-diagnostics": {
+                "cwd": str(tmp_path / "repo"),
+                "metadata": {"component": "crate"},
+                "parse": {
+                    "with": "rustc",
+                    "files": str(out / "rustc.json"),
+                    "source_root": str(tmp_path / "repo"),
+                },
+            }
+        },
+    )
     _ok(workspace, config, "rsp-build-diagnostics")
     _ok(workspace, config, "crate-build-diagnostics")
-    tools = _rows(db_url, "SELECT tool, COUNT(*) AS n FROM build_diagnostics_flat WHERE project = :p "
-                          "GROUP BY tool ORDER BY tool", p=project)
+    tools = _rows(
+        db_url,
+        "SELECT tool, COUNT(*) AS n FROM build_diagnostics_flat WHERE project = :p "
+        "GROUP BY tool ORDER BY tool",
+        p=project,
+    )
     assert [(t["tool"], t["n"]) for t in tools] == [("gcc", 3), ("rustc", 1)]

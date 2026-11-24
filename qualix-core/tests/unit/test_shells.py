@@ -1,26 +1,28 @@
 """Shell selection and command construction of tasks (qualix.engine.config)."""
 
-
 import pytest
 
 from qualix.engine import config as cfg
 from qualix.engine.config import ConfigError, TaskSpec, _build_task, _system_shell, shell_prefix
 
 
-@pytest.mark.parametrize("shell, expected", [
-    (None, None),
-    ("bash", ["bash", "-c"]),
-    ("sh", ["sh", "-c"]),
-    ("zsh", ["zsh", "-c"]),
-    ("/usr/bin/bash", ["/usr/bin/bash", "-c"]),
-    ("pwsh", ["pwsh", "-Command"]),
-    ("powershell", ["powershell", "-Command"]),
-    ("PowerShell.exe", ["PowerShell.exe", "-Command"]),
-    ("cmd", ["cmd", "/c"]),
-    ("cmd.exe", ["cmd.exe", "/c"]),
-    ("bash -euo pipefail -c", ["bash", "-euo", "pipefail", "-c"]),
-    (["bash", "-euo", "pipefail", "-c"], ["bash", "-euo", "pipefail", "-c"]),
-])
+@pytest.mark.parametrize(
+    "shell, expected",
+    [
+        (None, None),
+        ("bash", ["bash", "-c"]),
+        ("sh", ["sh", "-c"]),
+        ("zsh", ["zsh", "-c"]),
+        ("/usr/bin/bash", ["/usr/bin/bash", "-c"]),
+        ("pwsh", ["pwsh", "-Command"]),
+        ("powershell", ["powershell", "-Command"]),
+        ("PowerShell.exe", ["PowerShell.exe", "-Command"]),
+        ("cmd", ["cmd", "/c"]),
+        ("cmd.exe", ["cmd.exe", "/c"]),
+        ("bash -euo pipefail -c", ["bash", "-euo", "pipefail", "-c"]),
+        (["bash", "-euo", "pipefail", "-c"], ["bash", "-euo", "pipefail", "-c"]),
+    ],
+)
 def test_shell_prefix(shell, expected):
     assert shell_prefix(shell) == expected
 
@@ -59,8 +61,10 @@ def test_run_string_uses_system_shell(tmp_path):
 
 def test_run_list_gives_one_command_per_entry(tmp_path):
     task = build(tmp_path, run=["cmake -S . -B build", "  ", "cmake --build build"], shell="bash")
-    assert task.command == [["bash", "-c", "cmake -S . -B build"],
-                            ["bash", "-c", "cmake --build build"]]
+    assert task.command == [
+        ["bash", "-c", "cmake -S . -B build"],
+        ["bash", "-c", "cmake --build build"],
+    ]
     assert task.shell_commands == ["cmake -S . -B build", "cmake --build build"]
 
 

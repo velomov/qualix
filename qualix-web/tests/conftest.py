@@ -53,8 +53,13 @@ def project(tmp_path, monkeypatch):
 
 
 def make_client(project, auth="none", **overrides):
-    settings = Settings(config=project, auth=auth, state_dir=project.parent / ".state",
-                        qualix_command=f"{sys.executable} -m qualix_cli", **overrides)
+    settings = Settings(
+        config=project,
+        auth=auth,
+        state_dir=project.parent / ".state",
+        qualix_command=f"{sys.executable} -m qualix_cli",
+        **overrides,
+    )
     return TestClient(create_app(settings)), settings
 
 
@@ -77,8 +82,11 @@ def local(project):
 
 
 def login(client, name):
-    response = client.post("/api/v1/auth/login", headers=HEADERS,
-                           json={"username": name, "password": f"{name}-password"})
+    response = client.post(
+        "/api/v1/auth/login",
+        headers=HEADERS,
+        json={"username": name, "password": f"{name}-password"},
+    )
     assert response.status_code == 200, response.text
     return response
 
@@ -124,8 +132,14 @@ def sse_events(response):
         current[key] = value.strip()
     if current:
         events.append(current)
-    return [{"id": e.get("id"), "event": e.get("event"),
-             "data": json.loads(e["data"]) if e.get("data") else None} for e in events]
+    return [
+        {
+            "id": e.get("id"),
+            "event": e.get("event"),
+            "data": json.loads(e["data"]) if e.get("data") else None,
+        }
+        for e in events
+    ]
 
 
 def write(path: Path, text: str) -> Path:

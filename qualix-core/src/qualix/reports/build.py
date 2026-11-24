@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import hashlib
 from collections import Counter
-from typing import Any, Dict, Iterable, List, Literal, Mapping, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterable, List, Literal, Mapping, Optional, Sequence, Tuple, Type
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -39,8 +39,15 @@ DEPENDENCY_NODE = "dependency_node"
 DEPENDENCY_EDGE = "dependency_edge"
 
 NODE_KINDS = (
-    "executable", "static_library", "shared_library", "module_library", "interface_library",
-    "object_library", "external", "custom", "unknown",
+    "executable",
+    "static_library",
+    "shared_library",
+    "module_library",
+    "interface_library",
+    "object_library",
+    "external",
+    "custom",
+    "unknown",
 )
 EDGE_SCOPES = ("public", "private", "interface", "unknown")
 
@@ -57,7 +64,8 @@ class BuildDiagnostic(BaseModel):
     severity: Literal["error", "warning", "note"]
     tool_severity: Optional[str] = Field(default=None, description="Kind as the tool named it")
     rule_id: Optional[str] = Field(
-        default=None, description="Warning option / lint / error code, e.g. -Wunused-function, E0308"
+        default=None,
+        description="Warning option / lint / error code, e.g. -Wunused-function, E0308",
     )
     message: str = ""
     file: Optional[str] = Field(default=None, description="Repository-relative path when possible")
@@ -148,7 +156,9 @@ def make_build_diagnostic(
     return {
         "record_type": BUILD_DIAGNOSTIC,
         "tool": tool.lower(),
-        "severity": severity if severity in SEVERITIES else normalize_compiler_severity(tool_severity),
+        "severity": severity
+        if severity in SEVERITIES
+        else normalize_compiler_severity(tool_severity),
         "tool_severity": tool_severity,
         "rule_id": rule_id or None,
         "message": message or "",
@@ -195,7 +205,7 @@ def apply_path_map(path: Optional[str], path_map: Optional[Mapping[str, str]]) -
     for old in sorted(path_map, key=len, reverse=True):
         prefix = old.rstrip("/")
         if path == prefix or path.startswith(prefix + "/"):
-            return path_map[old].rstrip("/") + path[len(prefix):]
+            return path_map[old].rstrip("/") + path[len(prefix) :]
     return path
 
 
@@ -226,16 +236,33 @@ def finalize_build_diagnostics(
             continue
         file = normalize_path(apply_path_map(record.get("file"), path_map), base_dir, root)
         diagnostic = _validated(BuildDiagnostic, {**record, "file": file})
-        key = tuple(diagnostic[k] for k in (
-            "tool", "build_target", "severity", "rule_id", "file", "line", "column", "message",
-        ))
+        key = tuple(
+            diagnostic[k]
+            for k in (
+                "tool",
+                "build_target",
+                "severity",
+                "rule_id",
+                "file",
+                "line",
+                "column",
+                "message",
+            )
+        )
         if key in merged:
             merged[key]["occurrences"] += 1
         else:
             merged[key] = diagnostic
-    diagnostics = sorted(merged.values(), key=lambda d: (
-        d["file"] or "", d["line"] or 0, d["column"] or 0, d["rule_id"] or "", d["build_target"] or "",
-    ))
+    diagnostics = sorted(
+        merged.values(),
+        key=lambda d: (
+            d["file"] or "",
+            d["line"] or 0,
+            d["column"] or 0,
+            d["rule_id"] or "",
+            d["build_target"] or "",
+        ),
+    )
     _fingerprint(diagnostics, ("tool", "build_target", "rule_id", "file", "message"))
     return runs + [{"record_type": BUILD_DIAGNOSTIC, **d} for d in diagnostics]
 
@@ -248,7 +275,7 @@ def _fingerprint(items: List[Dict[str, Any]], fields: Sequence[str]) -> None:
             continue
         base = "\x1f".join(str(item.get(key) or "") for key in fields)
         occurrences[base] += 1
-        digest = hashlib.sha256(f"{base}\x1f{occurrences[base]}".encode("utf-8")).hexdigest()
+        digest = hashlib.sha256(f"{base}\x1f{occurrences[base]}".encode()).hexdigest()
         item["fingerprint"] = digest[:32]
 
 
@@ -273,33 +300,44 @@ def finalize_dependencies(records: Iterable[Dict[str, Any]]) -> List[Dict[str, A
     for edge in edges.values():
         for name in (edge["source"], edge["target"]):
             if name not in nodes:
-                nodes[name] = _validated(DependencyNode, make_dependency_node(edge["tool"], name, "unknown"))
+                nodes[name] = _validated(
+                    DependencyNode, make_dependency_node(edge["tool"], name, "unknown")
+                )
     fan_out = Counter(source for source, _ in {(e["source"], e["target"]) for e in edges.values()})
     fan_in = Counter(target for _, target in {(e["source"], e["target"]) for e in edges.values()})
     for name, node in nodes.items():
         node["fan_out"], node["fan_in"] = fan_out[name], fan_in[name]
     return (
         runs
-        + [{"record_type": DEPENDENCY_NODE, **n} for n in sorted(nodes.values(), key=lambda n: n["name"])]
-        + [{"record_type": DEPENDENCY_EDGE, **e} for e in sorted(edges.values(), key=lambda e: (e["source"], e["target"]))]
+        + [
+            {"record_type": DEPENDENCY_NODE, **n}
+            for n in sorted(nodes.values(), key=lambda n: n["name"])
+        ]
+        + [
+            {"record_type": DEPENDENCY_EDGE, **e}
+            for e in sorted(edges.values(), key=lambda e: (e["source"], e["target"]))
+        ]
     )
 
 
 # --------------------------------------------------------------------------- event summaries
 
 
-def _pick(model: type, record: Mapping[str, Any]) -> Dict[str, Any]:
+def _pick(model: Type[BaseModel], record: Mapping[str, Any]) -> Dict[str, Any]:
     return {key: record.get(key) for key in model.model_fields}
 
 
 def summarize_build_diagnostics(results: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
-    diagnostics = [_pick(BuildDiagnostic, r) for r in results if r.get("record_type") == BUILD_DIAGNOSTIC]
+    diagnostics = [
+        _pick(BuildDiagnostic, r) for r in results if r.get("record_type") == BUILD_DIAGNOSTIC
+    ]
     by_severity = Counter(d["severity"] for d in diagnostics)
     by_target = Counter(d["build_target"] or "(unknown)" for d in diagnostics)
     return {
         "tools": tools_used(results),
         "diagnostics_summary": {
-            "total": len(diagnostics), **{level: by_severity.get(level, 0) for level in SEVERITIES}
+            "total": len(diagnostics),
+            **{level: by_severity.get(level, 0) for level in SEVERITIES},
         },
         "by_rule": dict(Counter(d["rule_id"] or "(none)" for d in diagnostics).most_common()),
         "by_build_target": dict(sorted(by_target.items())),

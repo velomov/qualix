@@ -6,9 +6,9 @@ from typing import List, Optional, Sequence
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.patches  # noqa: E402
-import matplotlib.pyplot as plt  # noqa: E402
-import matplotlib.ticker  # noqa: E402
+import matplotlib.patches
+import matplotlib.pyplot as plt
+import matplotlib.ticker
 
 # Validated categorical slots (light surface, all-pairs): blue, orange, aqua; violet for pass rate.
 SURFACE = "#fcfcfb"
@@ -42,8 +42,15 @@ def _end_labels(ax, x: List[int], series: List[tuple]) -> None:
             current[1] = previous[1] + min_gap
     for value, position, last, name in ends:
         text = f"{name} {value:.1f}%" if name else f"{value:.1f}%"
-        ax.annotate(text, xy=(x[last], min(position, 104)), xytext=(9, 0),
-                    textcoords="offset points", va="center", fontsize=8.5, color=TEXT_PRIMARY)
+        ax.annotate(
+            text,
+            xy=(x[last], min(position, 104)),
+            xytext=(9, 0),
+            textcoords="offset points",
+            va="center",
+            fontsize=8.5,
+            color=TEXT_PRIMARY,
+        )
 
 
 def _empty_days(ax, x: List[int], series: List[List[float]], snapshots: List[dict]) -> None:
@@ -57,8 +64,16 @@ def _empty_days(ax, x: List[int], series: List[List[float]], snapshots: List[dic
             else:
                 runs.append([i, i, label])
     for start, end, label in runs:
-        ax.text((start + end) / 2, 4, label, ha="center", va="bottom", fontsize=8,
-                color=TEXT_SECONDARY, style="italic")
+        ax.text(
+            (start + end) / 2,
+            4,
+            label,
+            ha="center",
+            va="bottom",
+            fontsize=8,
+            color=TEXT_SECONDARY,
+            style="italic",
+        )
 
 
 def _markers(values: List[float]) -> List[int]:
@@ -67,7 +82,8 @@ def _markers(values: List[float]) -> List[int]:
         return list(range(len(values)))
     present = [value == value for value in values]
     return [
-        i for i, ok in enumerate(present)
+        i
+        for i, ok in enumerate(present)
         if ok and not (i > 0 and present[i - 1]) and not (i + 1 < len(present) and present[i + 1])
     ]
 
@@ -97,8 +113,17 @@ def evolution_png(component: str, days: List[str], snapshots: List[dict]) -> byt
 
     label, color, marker = PASS_RATE
     rate = _series([value["pass_rate"] for value in snapshots])
-    tests_ax.plot(x, rate, color=color, linewidth=2, marker=marker, markersize=6,
-                  markeredgecolor=SURFACE, markeredgewidth=1.5, markevery=_markers(rate))
+    tests_ax.plot(
+        x,
+        rate,
+        color=color,
+        linewidth=2,
+        marker=marker,
+        markersize=6,
+        markeredgecolor=SURFACE,
+        markeredgewidth=1.5,
+        markevery=_markers(rate),
+    )
     _style(tests_ax, "Test pass rate", days)
     _end_labels(tests_ax, x, [(rate, "")])
     _empty_days(tests_ax, x, [rate], snapshots)
@@ -107,17 +132,31 @@ def evolution_png(component: str, days: List[str], snapshots: List[dict]) -> byt
     for order, (key, name, color, marker) in enumerate(COVERAGE):
         values = _series([value[key] for value in snapshots])
         # Line coverage (the headline metric) is drawn on top where series overlap.
-        cov_ax.plot(x, values, color=color, linewidth=2, marker=marker, markersize=6,
-                    markeredgecolor=SURFACE, markeredgewidth=1.5, label=name,
-                    markevery=_markers(values),
-                    zorder=3 + len(COVERAGE) - order)
+        cov_ax.plot(
+            x,
+            values,
+            color=color,
+            linewidth=2,
+            marker=marker,
+            markersize=6,
+            markeredgecolor=SURFACE,
+            markeredgewidth=1.5,
+            label=name,
+            markevery=_markers(values),
+            zorder=3 + len(COVERAGE) - order,
+        )
         plotted.append((values, name))
     _style(cov_ax, "Coverage", days)
     _end_labels(cov_ax, x, plotted)
     _empty_days(cov_ax, x, [values for values, _ in plotted], snapshots)
     legend = cov_ax.legend(
-        loc="lower left", bbox_to_anchor=(0, 1.08), ncol=3, frameon=False, fontsize=8.5,
-        handlelength=1.6, borderaxespad=0,
+        loc="lower left",
+        bbox_to_anchor=(0, 1.08),
+        ncol=3,
+        frameon=False,
+        fontsize=8.5,
+        handlelength=1.6,
+        borderaxespad=0,
     )
     for text in legend.get_texts():
         text.set_color(TEXT_SECONDARY)
@@ -151,23 +190,40 @@ def _ring(ax, latest: dict, series: tuple, title: str, center: str) -> None:
     total = latest["total"]
     present = [(key, name, color) for key, name, color in series if latest[key]]
     ax.pie(
-        [latest[key] for key, _, _ in present], colors=[color for _, _, color in present],
-        startangle=90, counterclock=False,
+        [latest[key] for key, _, _ in present],
+        colors=[color for _, _, color in present],
+        startangle=90,
+        counterclock=False,
         wedgeprops={"width": 0.28, "edgecolor": SURFACE, "linewidth": 2},
     )
     passed = series[-1][0]
     rate = latest[passed] / total * 100
-    ax.text(0, 0.08, f"{rate:.2f}%", ha="center", va="center", fontsize=17,
-            fontweight="bold", color=TEXT_PRIMARY)
+    ax.text(
+        0,
+        0.08,
+        f"{rate:.2f}%",
+        ha="center",
+        va="center",
+        fontsize=17,
+        fontweight="bold",
+        color=TEXT_PRIMARY,
+    )
     ax.text(0, -0.2, center, ha="center", va="center", fontsize=9, color=TEXT_SECONDARY)
     ax.set_title(title, loc="left", fontsize=10.5, color=TEXT_PRIMARY, pad=10)
     handles = [
-        matplotlib.patches.Patch(color=color, label=(
-            f"{name}  {latest[key]}  ({latest[key] / total * 100:.1f}%)"))
+        matplotlib.patches.Patch(
+            color=color, label=(f"{name}  {latest[key]}  ({latest[key] / total * 100:.1f}%)")
+        )
         for key, name, color in reversed(series)
     ]
-    legend = ax.legend(handles=handles, loc="center left", bbox_to_anchor=(1.0, 0.5),
-                       frameon=False, fontsize=8.5, handlelength=1.2)
+    legend = ax.legend(
+        handles=handles,
+        loc="center left",
+        bbox_to_anchor=(1.0, 0.5),
+        frameon=False,
+        fontsize=8.5,
+        handlelength=1.2,
+    )
     for text in legend.get_texts():
         text.set_color(TEXT_PRIMARY)
     ax.set_aspect("equal")
@@ -180,8 +236,7 @@ def _trend(ax, days: List[str], totals: List[dict], series: tuple, title: str) -
     if len(days) == 1:  # an area needs two points; a single day is a stacked column
         bottom = 0
         for values, color in zip(layers, colors):
-            ax.bar(x, values, bottom=bottom, color=color, width=0.4,
-                   edgecolor=SURFACE, linewidth=2)
+            ax.bar(x, values, bottom=bottom, color=color, width=0.4, edgecolor=SURFACE, linewidth=2)
             bottom += values[0]
     else:
         ax.stackplot(x, *layers, colors=colors, edgecolor=SURFACE, linewidth=1.5)
@@ -207,7 +262,11 @@ def _trend(ax, days: List[str], totals: List[dict], series: tuple, title: str) -
 
 def _ring_and_trend(latest, days, totals, series, ring_title, center, trend_title) -> bytes:
     fig, (ring_ax, trend_ax) = plt.subplots(
-        1, 2, figsize=(10, 3.2), dpi=110, facecolor=SURFACE,
+        1,
+        2,
+        figsize=(10, 3.2),
+        dpi=110,
+        facecolor=SURFACE,
         gridspec_kw={"width_ratios": [1, 1.6]},
     )
     _ring(ring_ax, latest, series, ring_title, center)
@@ -226,8 +285,12 @@ def dashboard_png(latest: dict, days: List[str], totals: List[dict]) -> bytes:
     and ``total`` counts across all components; ``latest["total"]`` must be positive.
     """
     return _ring_and_trend(
-        latest, days, totals, OUTCOMES,
-        f"Last execution \u00b7 {latest['total']} tests", "passed",
+        latest,
+        days,
+        totals,
+        OUTCOMES,
+        f"Last execution \u00b7 {latest['total']} tests",
+        "passed",
         "Trend \u00b7 tests of all components",
     )
 
@@ -239,7 +302,11 @@ def status_png(latest: dict, days: List[str], totals: List[dict]) -> bytes:
     ``total``; ``latest["total"]`` must be positive.
     """
     return _ring_and_trend(
-        latest, days, totals, STATUSES,
-        f"Component status \u00b7 {latest['total']} components", "components passed",
+        latest,
+        days,
+        totals,
+        STATUSES,
+        f"Component status \u00b7 {latest['total']} components",
+        "components passed",
         "Trend \u00b7 component status",
     )

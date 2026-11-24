@@ -25,7 +25,8 @@ dependencies = [
 [project.optional-dependencies]
 postgresql = ["psycopg[binary]>=3.1"]
 mariadb = ["pymysql>=1.1"]
-dev = ["pytest>=7.0.0", "pytest-cov>=4.0.0", "jsonschema>=4.0", "typer>=0.9"]
+# tomli for every Python: mypy checks the Python < 3.11 code path too
+dev = ["pytest>=7.0.0", "pytest-cov>=4.0.0", "jsonschema>=4.0", "typer>=0.9", "tomli>=2.0"]
 
 [project.urls]
 Source = "https://github.com/OrdisoEnterprise/qualix"
@@ -35,12 +36,6 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 qualix = ["py.typed"]
-
-[tool.mypy]
-python_version = "3.9"
-warn_return_any = true
-warn_unused_configs = true
-disallow_untyped_defs = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

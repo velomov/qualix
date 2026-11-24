@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from fnmatch import fnmatchcase
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Set, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Set, Tuple, Type
 
 from pydantic import ValidationError
 
@@ -30,10 +30,9 @@ from qualix.engine.config import (
     shell_prefix,
 )
 from qualix.engine.executor import ExecResult, execute, kill_all
-from qualix.engine.gates import Gates, latest_index
-from qualix.reports.events import EVENT_SCHEMA_VERSION
+from qualix.engine.gates import EventKey, Gates, latest_index
 from qualix.engine.interp import InterpolationError, interpolate
-
+from qualix.reports.events import EVENT_SCHEMA_VERSION
 
 
 def new_run_id() -> str:
@@ -47,8 +46,13 @@ def _now() -> str:
 
 # -- selection ------------------------------------------------------------------------------------
 
-def select(project: Project, selectors: Sequence[str] = (), tags: Sequence[str] = (),
-           with_deps: bool = True) -> List[str]:
+
+def select(
+    project: Project,
+    selectors: Sequence[str] = (),
+    tags: Sequence[str] = (),
+    with_deps: bool = True,
+) -> List[str]:
     """Task ids to run, in a valid execution order.
 
     A selector is a task id or glob (``lib:test``, ``*:coverage``), a component name (all its
@@ -59,8 +63,11 @@ def select(project: Project, selectors: Sequence[str] = (), tags: Sequence[str] 
     chosen: Set[str] = set()
     for selector in selectors or ["*"]:
         matched = {task_id for task_id in tasks if fnmatchcase(task_id, selector)}
-        matched |= {task_id for task_id, task in tasks.items()
-                    if task.component == selector or fnmatchcase(task.name, selector)}
+        matched |= {
+            task_id
+            for task_id, task in tasks.items()
+            if task.component == selector or fnmatchcase(task.name, selector)
+        }
         if not matched:
             raise ConfigError(f"No task matches '{selector}'. See 'qualix list'.")
         chosen |= matched
@@ -76,8 +83,9 @@ def select(project: Project, selectors: Sequence[str] = (), tags: Sequence[str] 
     return _topological(project, chosen)
 
 
-def plan(project: Project, selectors: Sequence[str] = (), tags: Sequence[str] = (),
-         mode: str = "deps") -> Tuple[List[str], Set[str]]:
+def plan(
+    project: Project, selectors: Sequence[str] = (), tags: Sequence[str] = (), mode: str = "deps"
+) -> Tuple[List[str], Set[str]]:
     """(task ids in execution order, explicitly selected ids).
 
     ``mode``: ``deps`` adds the ``needs`` of the selected tasks; ``only`` runs just the selected
@@ -132,6 +140,7 @@ def _topological(project: Project, chosen: Set[str]) -> List[str]:
 
 # -- validation -----------------------------------------------------------------------------------
 
+
 def check(project: Project, app: QualixApp, environ=None) -> Tuple[List[str], List[str]]:
     """Errors and warnings found without running anything."""
     import shutil
@@ -163,14 +172,14 @@ def check(project: Project, app: QualixApp, environ=None) -> Tuple[List[str], Li
             warnings.append(f"gate {gate.label}: no report type '{gate.report_type}'")
         if gate.min is gate.max is gate.max_increase is gate.max_decrease is None:
             errors.append(f"gate {gate.label}: set min, max, max_increase or max_decrease")
-    for name, spec in project.sinks.items():
+    for name, sink_spec in project.sinks.items():
         try:
-            sink_class = app.sink(spec.use or name)
+            sink_class = app.sink(sink_spec.use or name)
         except PluginError as exc:
             errors.append(f"sinks.{name}: {exc}")
             continue
         try:
-            options = interpolate(spec.options, _sink_scope(project), environ, f"sinks.{name}")
+            options = interpolate(sink_spec.options, _sink_scope(project), environ, f"sinks.{name}")
             sink_class.Options.model_validate(options)
         except InterpolationError as exc:
             warnings.append(str(exc))
@@ -184,8 +193,12 @@ def _path_of(task: Task) -> Optional[str]:
 
 
 def _sink_scope(project: Project) -> Dict[str, Any]:
-    return {"project": project.name, "config_dir": str(project.config_dir),
-            "archive_dir": str(project.archive_dir), "vars": project.spec.vars}
+    return {
+        "project": project.name,
+        "config_dir": str(project.config_dir),
+        "archive_dir": str(project.archive_dir),
+        "vars": project.spec.vars,
+    }
 
 
 class _LogRouter:
@@ -200,9 +213,14 @@ class _LogRouter:
             self.target(self.name, message)
 
 
-def open_sinks(project: Project, app: QualixApp, run_id: str,
-               names: Optional[Sequence[str]] = None, publish_only: bool = False,
-               log: Optional[Callable[[str, str], None]] = None) -> Dict[str, Sink]:
+def open_sinks(
+    project: Project,
+    app: QualixApp,
+    run_id: str,
+    names: Optional[Sequence[str]] = None,
+    publish_only: bool = False,
+    log: Optional[Callable[[str, str], None]] = None,
+) -> Dict[str, Sink]:
     """Instantiate the enabled sinks (all, or ``names``). Fails before any task runs.
 
     ``log(sink, message)`` receives the sinks' progress messages; a Runner given these sinks
@@ -212,9 +230,10 @@ def open_sinks(project: Project, app: QualixApp, run_id: str,
         unknown = [name for name in names if name not in project.sinks]
         if unknown:
             raise ConfigError(f"Unknown sink(s): {', '.join(unknown)}")
-    selected = {name: spec for name, spec in project.sinks.items()
-                if names is None or name in names}
-    resolved: Dict[str, Tuple[type, Dict[str, Any]]] = {}
+    selected = {
+        name: spec for name, spec in project.sinks.items() if names is None or name in names
+    }
+    resolved: Dict[str, Tuple[Type[Sink], Dict[str, Any]]] = {}
     stores: List[str] = []
     for name, spec in project.sinks.items():
         is_store = (spec.use or name) == "store" and "target" in spec.options
@@ -230,10 +249,15 @@ def open_sinks(project: Project, app: QualixApp, run_id: str,
             stores.append(_relative_target(options["target"], project.config_dir))
         if name in selected:
             resolved[name] = (app.sink(spec.use or name), options)
-    ctx = RunContext(project=project.name, config_dir=project.config_dir,
-                     archive_dir=project.archive_dir, run_id=run_id,
-                     profiles=tuple(project.profiles), stores=tuple(stores),
-                     publish_only=publish_only)
+    ctx = RunContext(
+        project=project.name,
+        config_dir=project.config_dir,
+        archive_dir=project.archive_dir,
+        run_id=run_id,
+        profiles=tuple(project.profiles),
+        stores=tuple(stores),
+        publish_only=publish_only,
+    )
     sinks: Dict[str, Sink] = {}
     for name, (sink_class, options) in resolved.items():
         for key in ("target", "path", "output_directory", "report_file", "raw_reports_directory"):
@@ -246,7 +270,7 @@ def open_sinks(project: Project, app: QualixApp, run_id: str,
         router = _LogRouter(name, log)
         sink = sink_class(validated, dataclasses.replace(ctx, log=router))
         sink.when = project.sinks[name].when
-        sink._qualix_log = router  # type: ignore[attr-defined]
+        sink._qualix_log = router
         sinks[name] = sink
     return sinks
 
@@ -259,6 +283,7 @@ def _relative_target(target: str, base: Path) -> str:
 
 
 # -- running --------------------------------------------------------------------------------------
+
 
 @dataclass
 class RunOptions:
@@ -296,8 +321,14 @@ class Reporter:
 
 
 class Runner:
-    def __init__(self, project: Project, app: QualixApp, sinks: Dict[str, Sink],
-                 reporter: Optional[Reporter] = None, run_id: Optional[str] = None) -> None:
+    def __init__(
+        self,
+        project: Project,
+        app: QualixApp,
+        sinks: Dict[str, Sink],
+        reporter: Optional[Reporter] = None,
+        run_id: Optional[str] = None,
+    ) -> None:
         self.project = project
         self.app = app
         self.reporter = reporter or Reporter()
@@ -306,7 +337,7 @@ class Runner:
         self.outcomes: Dict[str, TaskOutcome] = {}
         self._sink_lock = threading.Lock()
         self._history_lock = threading.Lock()
-        self._history: Optional[Dict[Tuple[str, str, str], Mapping[str, Any]]] = None
+        self._history: Optional[Dict[EventKey, Mapping[str, Any]]] = None
         self.log_dir = project.archive_dir / "logs" / self.run_id
         self.cache = TaskCache(project.archive_dir)
         self.gates = Gates(project.spec.gates, self._previous_event)
@@ -321,7 +352,7 @@ class Runner:
     def sinks(self, sinks: Dict[str, Sink]) -> None:
         self._sinks = sinks
         for sink in sinks.values():
-            router = getattr(sink, "_qualix_log", None)
+            router = sink._qualix_log
             if router is not None and router.target is None:
                 router.target = self.reporter.sink_message
 
@@ -335,8 +366,9 @@ class Runner:
         pending = set(selected)
         running: Dict[Future, str] = {}
         stop = False
-        with ThreadPoolExecutor(max_workers=max(1, options.jobs),
-                                thread_name_prefix="qualix") as pool:
+        with ThreadPoolExecutor(
+            max_workers=max(1, options.jobs), thread_name_prefix="qualix"
+        ) as pool:
             try:
                 while pending or running:
                     if not stop:
@@ -348,9 +380,17 @@ class Runner:
                         if stop:
                             for task_id in [t for t in selected if t in pending]:
                                 task = self.project.tasks[task_id]
-                                self._record(task_id, TaskOutcome(
-                                    task_id, task.component, task.name, "skipped",
-                                    message="not started (--fail-fast)"), [])
+                                self._record(
+                                    task_id,
+                                    TaskOutcome(
+                                        task_id,
+                                        task.component,
+                                        task.name,
+                                        "skipped",
+                                        message="not started (--fail-fast)",
+                                    ),
+                                    [],
+                                )
                             pending.clear()
                         break
                     finished, _ = wait(list(running), return_when=FIRST_COMPLETED)
@@ -367,8 +407,11 @@ class Runner:
                 kill_all()
                 self.manifest.finish("cancelled")
                 raise
-        self.manifest.finish("success" if all(
-            self.outcomes[t].ok for t in selected if t in self.outcomes) else "failed")
+        self.manifest.finish(
+            "success"
+            if all(self.outcomes[t].ok for t in selected if t in self.outcomes)
+            else "failed"
+        )
         self._link_latest()
         return [self.outcomes[task_id] for task_id in selected if task_id in self.outcomes]
 
@@ -407,23 +450,32 @@ class Runner:
         self._task_hooks(outcome)
 
     def _blocked_by(self, task: Task) -> List[str]:
-        return [dep for dep in task.needs
-                if dep in self.outcomes and self.outcomes[dep].status != "success"]
+        return [
+            dep
+            for dep in task.needs
+            if dep in self.outcomes and self.outcomes[dep].status != "success"
+        ]
 
     def _run_safely(self, task_id: str, options: RunOptions) -> Tuple[TaskOutcome, List[str]]:
         try:
             return self._run_task(task_id, options)
         except Exception as exc:  # one broken task must not take the others down
             task = self.project.tasks[task_id]
-            return TaskOutcome(task.id, task.component, task.name, "error",
-                               message=f"unexpected error: {exc}",
-                               allow_failure=task.spec.allow_failure), []
+            return TaskOutcome(
+                task.id,
+                task.component,
+                task.name,
+                "error",
+                message=f"unexpected error: {exc}",
+                allow_failure=task.spec.allow_failure,
+            ), []
 
     # -- one task -----------------------------------------------------------------------------
     def _run_task(self, task_id: str, options: RunOptions) -> Tuple[TaskOutcome, List[str]]:
         task = self.project.tasks[task_id]
-        outcome = TaskOutcome(task.id, task.component, task.name, "success",
-                              allow_failure=task.spec.allow_failure)
+        outcome = TaskOutcome(
+            task.id, task.component, task.name, "success", allow_failure=task.spec.allow_failure
+        )
         if not task.enabled:
             outcome.status, outcome.message = "skipped", "disabled"
             return outcome, []
@@ -480,12 +532,19 @@ class Runner:
         return outcome, tail
 
     def _execute(self, task: Task, outcome: TaskOutcome) -> List[str]:
+        if task.command is None:  # callers only execute tasks that have a command
+            raise ValueError(f"{task.id} has no command to execute")
         if task.out and _mentions(task, task.out):
             task.out.mkdir(parents=True, exist_ok=True)
         log_path = self.log_path(task)
         result: ExecResult = execute(
-            task.command, task.cwd, task.spec.env, task.timeout, log_path,
-            task.spec.ok_exit_codes, labels=task.shell_commands,
+            task.command,
+            task.cwd,
+            task.spec.env,
+            task.timeout,
+            log_path,
+            task.spec.ok_exit_codes,
+            labels=task.shell_commands,
         )
         outcome.exit_code, outcome.duration_sec = result.exit_code, result.duration_sec
         outcome.log = str(log_path)
@@ -505,7 +564,8 @@ class Runner:
                 for tid, entry in (manifest.get("tasks") or {}).items():
                     if entry.get("status") == "success" and entry.get("key"):
                         self._reuse_index.setdefault(tid, []).append(
-                            (manifest["run_id"], entry["key"]))
+                            (manifest["run_id"], entry["key"])
+                        )
         for run_id, earlier_key in self._reuse_index.get(task_id, []):
             if earlier_key == key and (reuse == "any" or reuse == run_id):
                 return run_id
@@ -528,11 +588,21 @@ class Runner:
         return collect_git_info(str(directory)) if directory.is_dir() else None
 
     def _context(self, task: Task, git, patterns: Sequence[str]) -> Context:
-        resolved = [p if Path(p).expanduser().is_absolute() else str(task.cwd / p)
-                    for p in patterns]
-        return Context(project=self.project.name, component=task.component, task=task.name,
-                       task_id=task.id, cwd=task.cwd, config_dir=self.project.config_dir,
-                       out=task.out, metadata=dict(task.metadata), git=git, patterns=resolved)
+        resolved = [
+            p if Path(p).expanduser().is_absolute() else str(task.cwd / p) for p in patterns
+        ]
+        return Context(
+            project=self.project.name,
+            component=task.component,
+            task=task.name,
+            task_id=task.id,
+            cwd=task.cwd,
+            config_dir=self.project.config_dir,
+            out=task.out,
+            metadata=dict(task.metadata),
+            git=git,
+            patterns=resolved,
+        )
 
     def _parse_and_publish(self, task: Task, spec, git, outcome: TaskOutcome) -> Tuple[int, int]:
         parser_class = self.app.parser(spec.with_)
@@ -547,8 +617,7 @@ class Runner:
         files = resolve_files(patterns, task.cwd)
         required = parser_class.files_required if spec.required is None else spec.required
         if not files and required:
-            raise FileNotFoundError(
-                f"no report matches {', '.join(patterns)} (in {task.cwd})")
+            raise FileNotFoundError(f"no report matches {', '.join(patterns)} (in {task.cwd})")
         records = parser_class().parse(files, parser_options, ctx) or []
         report_type = spec.report_type or parser_class.report_type
         tool = parser_class.name.split(":", 1)[0] if parser_class.name else spec.with_
@@ -633,15 +702,20 @@ class Runner:
                             continue
                         self._history = latest_index(
                             [e for e in events if e.get("report_type") != "blocked"],
-                            exclude_run=self.run_id)
+                            exclude_run=self.run_id,
+                        )
                         break
             return self._history.get(
-                (event.get("component"), event.get("module"), event.get("report_type")))
+                (event.get("component"), event.get("module"), event.get("report_type"))
+            )
 
     # -- hooks --------------------------------------------------------------------------------
     def _hook_env(self, **values: str) -> Dict[str, str]:
-        env = {"QUALIX_PROJECT": self.project.name, "QUALIX_RUN_ID": self.run_id,
-               "QUALIX_CONFIG": str(self.project.config_path)}
+        env = {
+            "QUALIX_PROJECT": self.project.name,
+            "QUALIX_RUN_ID": self.run_id,
+            "QUALIX_CONFIG": str(self.project.config_path),
+        }
         env.update({f"QUALIX_{key.upper()}": value for key, value in values.items()})
         return env
 
@@ -656,11 +730,18 @@ class Runner:
         except InterpolationError as exc:
             self.reporter.message(f"hook {name}: {exc}")
             return
-        prefix = shell_prefix(None) or (["/bin/sh", "-c"] if os.name != "nt"
-                                        else [os.environ.get("COMSPEC", "cmd.exe"), "/c"])
+        prefix = shell_prefix(None) or (
+            ["/bin/sh", "-c"] if os.name != "nt" else [os.environ.get("COMSPEC", "cmd.exe"), "/c"]
+        )
         log = self.log_dir / "hooks" / f"{name}.log"
-        result = execute([prefix + [line] for line in lines], self.project.config_dir, env,
-                         parse_duration(hooks.timeout), log, labels=lines)
+        result = execute(
+            [prefix + [line] for line in lines],
+            self.project.config_dir,
+            env,
+            parse_duration(hooks.timeout),
+            log,
+            labels=lines,
+        )
         if result.status != "success":
             self.reporter.message(f"hook {name} failed ({result.message}); log: {log}")
 
@@ -668,8 +749,12 @@ class Runner:
         hooks = self.project.spec.hooks
         if not (hooks.on_task_end or hooks.on_task_failed):
             return
-        env = self._hook_env(task=outcome.id, status=outcome.status, message=outcome.message,
-                             gates="; ".join(outcome.gate_failures))
+        env = self._hook_env(
+            task=outcome.id,
+            status=outcome.status,
+            message=outcome.message,
+            gates="; ".join(outcome.gate_failures),
+        )
         self._run_hook("on_task_end", hooks.on_task_end, env)
         if not outcome.ok:
             self._run_hook("on_task_failed", hooks.on_task_failed, env)
@@ -680,12 +765,21 @@ class Runner:
             return
         summary = self.log_dir / "summary.json"
         summary.parent.mkdir(parents=True, exist_ok=True)
-        summary.write_text(json.dumps({"project": self.project.name, "run_id": self.run_id,
-                                       "tasks": [vars(o) for o in outcomes]}, indent=2),
-                           encoding="utf-8")
+        summary.write_text(
+            json.dumps(
+                {
+                    "project": self.project.name,
+                    "run_id": self.run_id,
+                    "tasks": [vars(o) for o in outcomes],
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
         failed = [o.id for o in outcomes if not o.ok]
-        env = self._hook_env(status="failed" if failed else "success", failed=" ".join(failed),
-                             summary=str(summary))
+        env = self._hook_env(
+            status="failed" if failed else "success", failed=" ".join(failed), summary=str(summary)
+        )
         self._run_hook("on_run_end", hooks.on_run_end, env)
 
     # -- files --------------------------------------------------------------------------------
@@ -701,8 +795,13 @@ class Runner:
                 if not target.exists():
                     directory.mkdir(parents=True, exist_ok=True)
                     target.write_bytes(content)
-            snapshots.append({"path": str(target.relative_to(self.project.archive_dir)),
-                              "name": path.name, "sha256": digest})
+            snapshots.append(
+                {
+                    "path": str(target.relative_to(self.project.archive_dir)),
+                    "name": path.name,
+                    "sha256": digest,
+                }
+            )
         return snapshots
 
     def _link_latest(self) -> None:
@@ -736,17 +835,24 @@ def _mentions(task: Task, path: Path) -> bool:
 
 def executed_directories(project: Project, task_ids: Sequence[str]) -> List[Path]:
     """Working directories of the tasks that run a command (what a run locks)."""
-    return sorted({project.tasks[t].cwd for t in task_ids
-                   if project.tasks[t].command and project.tasks[t].enabled})
+    return sorted(
+        {
+            project.tasks[t].cwd
+            for t in task_ids
+            if project.tasks[t].command and project.tasks[t].enabled
+        }
+    )
 
 
-def publish_only(project: Project, app: QualixApp, sinks: Dict[str, Sink],
-                 reporter: Optional[Reporter] = None) -> List[str]:
+def publish_only(
+    project: Project, app: QualixApp, sinks: Dict[str, Sink], reporter: Optional[Reporter] = None
+) -> List[str]:
     """Run the end-of-run step of ``sinks`` without running tasks (e.g. refresh a dashboard)."""
     return Runner(project, app, sinks, reporter).close_sinks()
 
 
 # -- run manifests --------------------------------------------------------------------------------
+
 
 class RunManifest:
     """``<archive_dir>/runs/<run_id>.json``: what a run did, updated after every task.
@@ -758,13 +864,20 @@ class RunManifest:
     def __init__(self, project: Project, run_id: str) -> None:
         self.path = project.archive_dir / "runs" / f"{run_id}.json"
         self.data: Dict[str, Any] = {
-            "run_id": run_id, "project": project.name, "config": str(project.config_path),
-            "profiles": list(project.profiles), "pid": os.getpid(), "status": "running",
-            "started": _now(), "finished": None, "selection": [], "tasks": {},
+            "run_id": run_id,
+            "project": project.name,
+            "config": str(project.config_path),
+            "profiles": list(project.profiles),
+            "pid": os.getpid(),
+            "status": "running",
+            "started": _now(),
+            "finished": None,
+            "selection": [],
+            "tasks": {},
         }
         self._lock = threading.Lock()
 
-    def begin(self, task_ids: Sequence[str], options: "RunOptions") -> None:
+    def begin(self, task_ids: Sequence[str], options: RunOptions) -> None:
         self.data["selection"] = list(task_ids)
         self.data["execute"] = options.execute
         self._write()
@@ -782,13 +895,22 @@ class RunManifest:
     def record(self, outcome: TaskOutcome) -> None:
         with self._lock:
             entry = self.data["tasks"].setdefault(outcome.id, {})
-            entry.update({
-                "status": outcome.status, "ok": outcome.ok, "exit_code": outcome.exit_code,
-                "duration_sec": outcome.duration_sec, "message": outcome.message,
-                "log": outcome.log, "records": outcome.records, "events": outcome.events,
-                "gate_failures": list(outcome.gate_failures), "cached": outcome.cached,
-                "reused_from": outcome.reused_from, "finished": _now(),
-            })
+            entry.update(
+                {
+                    "status": outcome.status,
+                    "ok": outcome.ok,
+                    "exit_code": outcome.exit_code,
+                    "duration_sec": outcome.duration_sec,
+                    "message": outcome.message,
+                    "log": outcome.log,
+                    "records": outcome.records,
+                    "events": outcome.events,
+                    "gate_failures": list(outcome.gate_failures),
+                    "cached": outcome.cached,
+                    "reused_from": outcome.reused_from,
+                    "finished": _now(),
+                }
+            )
             if outcome.reused_from:
                 entry.pop("key", None)  # a reused result is found in its original run
         self._write()

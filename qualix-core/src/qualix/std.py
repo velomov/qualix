@@ -19,17 +19,25 @@ from qualix.reports import analysis, build
 
 def summarize_unit_tests(results: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
     """Totals and per-suite test cases of JUnit-like records (``status``, ``suite``, ``time``)."""
-    counts = {status: 0 for status in ("passed", "failed", "skipped", "error")}
+    counts = dict.fromkeys(("passed", "failed", "skipped", "error"), 0)
     suites: Dict[str, Dict[str, Any]] = {}
     for r in results:
         status = r.get("status")
         if status in counts:
             counts[status] += 1
         suite_name = r.get("suite") or r.get("classname") or "unknown"
-        suite = suites.setdefault(suite_name, {
-            "name": suite_name, "tests": 0, "failures": 0, "errors": 0, "skipped": 0,
-            "duration_sec": 0.0, "testcases": [],
-        })
+        suite = suites.setdefault(
+            suite_name,
+            {
+                "name": suite_name,
+                "tests": 0,
+                "failures": 0,
+                "errors": 0,
+                "skipped": 0,
+                "duration_sec": 0.0,
+                "testcases": [],
+            },
+        )
         suite["tests"] += 1
         if status == "failed":
             suite["failures"] += 1
@@ -43,15 +51,22 @@ def summarize_unit_tests(results: Sequence[Mapping[str, Any]]) -> Dict[str, Any]
             duration = None
         if duration is not None:
             suite["duration_sec"] += duration
-        suite["testcases"].append({
-            "name": r.get("test") or r.get("testcase") or "unknown",
-            "classname": r.get("classname", ""),
-            "status": status,
-            "duration_sec": duration,
-        })
+        suite["testcases"].append(
+            {
+                "name": r.get("test") or r.get("testcase") or "unknown",
+                "classname": r.get("classname", ""),
+                "status": status,
+                "duration_sec": duration,
+            }
+        )
     return {
-        "tests": {"total": len(results), "passed": counts["passed"], "failed": counts["failed"],
-                  "skipped": counts["skipped"], "error": counts["error"]},
+        "tests": {
+            "total": len(results),
+            "passed": counts["passed"],
+            "failed": counts["failed"],
+            "skipped": counts["skipped"],
+            "error": counts["error"],
+        },
         "duration_sec": round(sum(s["duration_sec"] for s in suites.values()), 3),
         "suites": list(suites.values()),
     }
@@ -63,7 +78,7 @@ def summarize_coverage(results: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
     Accepts counts (``lines_covered``/``lines_total``) or rates with valid counts
     (``line_rate``/``lines_valid``), so any coverage tool parser can produce either shape.
     """
-    totals = {key: 0.0 for key in ("lc", "lt", "bc", "bt", "fc", "ft")}
+    totals = dict.fromkeys(("lc", "lt", "bc", "bt", "fc", "ft"), 0.0)
 
     def add(covered_key, total_key, covered, total, rate, valid):
         if covered is not None:
@@ -76,10 +91,22 @@ def summarize_coverage(results: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
             totals[total_key] += float(valid)
 
     for r in results:
-        add("lc", "lt", r.get("lines_covered"), r.get("lines_total"), r.get("line_rate"),
-            r.get("lines_valid"))
-        add("bc", "bt", r.get("branches_covered"), r.get("branches_total"), r.get("branch_rate"),
-            r.get("branches_valid"))
+        add(
+            "lc",
+            "lt",
+            r.get("lines_covered"),
+            r.get("lines_total"),
+            r.get("line_rate"),
+            r.get("lines_valid"),
+        )
+        add(
+            "bc",
+            "bt",
+            r.get("branches_covered"),
+            r.get("branches_total"),
+            r.get("branch_rate"),
+            r.get("branches_valid"),
+        )
         functions = r.get("functions_valid") or r.get("functions_total")
         add("fc", "ft", r.get("functions_covered"), functions, r.get("function_rate"), functions)
 
@@ -93,22 +120,32 @@ def summarize_coverage(results: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
             "function_percent": pct(totals["fc"], totals["ft"]),
         },
         "counts": {
-            "lines_total": int(totals["lt"]), "lines_covered": int(totals["lc"]),
-            "branches_total": int(totals["bt"]), "branches_covered": int(totals["bc"]),
-            "functions_total": int(totals["ft"]), "functions_covered": int(totals["fc"]),
+            "lines_total": int(totals["lt"]),
+            "lines_covered": int(totals["lc"]),
+            "branches_total": int(totals["bt"]),
+            "branches_covered": int(totals["bc"]),
+            "functions_total": int(totals["ft"]),
+            "functions_covered": int(totals["fc"]),
         },
     }
     detailed = [r for r in results if r.get("coverage_path")]
     if detailed:
-        keys = ("lines_total", "lines_covered", "branches_total", "branches_covered",
-                "functions_total", "functions_covered")
+        keys = (
+            "lines_total",
+            "lines_covered",
+            "branches_total",
+            "branches_covered",
+            "functions_total",
+            "functions_covered",
+        )
         summary["files"] = [
             {"file": r["coverage_path"], **{key: int(r.get(key) or 0) for key in keys}}
             for r in detailed
         ]
         summary["functions"] = [
             {"file": r["coverage_path"], **function}
-            for r in detailed for function in r.get("coverage_functions") or []
+            for r in detailed
+            for function in r.get("coverage_functions") or []
         ]
     return summary
 
@@ -129,6 +166,7 @@ class FunctionReportType(ReportType):
 
 # -- sinks ----------------------------------------------------------------------------------------
 
+
 class StoreOptions(Options):
     target: str = Field(
         description="JSON file path (relative to the config file) or SQLAlchemy URL, "
@@ -145,8 +183,10 @@ class StoreSink(Sink):
     title = "Report history"
     category = "publish"
     icon = "database"
-    examples = [{"use": "store", "target": ".qualix/history.json"},
-                {"use": "store", "target": "${env:QUALIX_REPORT_DB}"}]
+    examples = [
+        {"use": "store", "target": ".qualix/history.json"},
+        {"use": "store", "target": "${env:QUALIX_REPORT_DB}"},
+    ]
     Options = StoreOptions
 
     def __init__(self, options: StoreOptions, ctx) -> None:
@@ -164,8 +204,10 @@ class StoreSink(Sink):
 
 
 class RecordsOptions(Options):
-    path: str = Field(description="JSON Lines file receiving every parsed record",
-                      json_schema_extra=ui(format="path"))
+    path: str = Field(
+        description="JSON Lines file receiving every parsed record",
+        json_schema_extra=ui(format="path"),
+    )
 
 
 class RecordsSink(Sink):
@@ -185,8 +227,12 @@ class RecordsSink(Sink):
         self._lock = threading.Lock()
 
     def write(self, event: Event, records: Sequence[Record]) -> None:
-        line = {"event_id": event["event_id"], "task": event.get("task"),
-                "report_type": event["report_type"], "records": list(records)}
+        line = {
+            "event_id": event["event_id"],
+            "task": event.get("task"),
+            "report_type": event["report_type"],
+            "records": list(records),
+        }
         with self._lock:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             with self.path.open("a", encoding="utf-8") as stream:
@@ -194,8 +240,10 @@ class RecordsSink(Sink):
 
 
 class SummaryOptions(Options):
-    path: str = Field(description="JSON file with the outcome of every task of the last run",
-                      json_schema_extra=ui(format="path"))
+    path: str = Field(
+        description="JSON file with the outcome of every task of the last run",
+        json_schema_extra=ui(format="path"),
+    )
 
 
 class SummarySink(Sink):
@@ -212,18 +260,30 @@ class SummarySink(Sink):
     def close(self, outcomes: Sequence[TaskOutcome]) -> None:
         path = Path(self.options.path)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({
-            "project": self.ctx.project,
-            "run_id": self.ctx.run_id,
-            "tasks": [vars(outcome) for outcome in outcomes],
-        }, indent=2), encoding="utf-8")
+        path.write_text(
+            json.dumps(
+                {
+                    "project": self.ctx.project,
+                    "run_id": self.ctx.run_id,
+                    "tasks": [vars(outcome) for outcome in outcomes],
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
 
 
 def setup(app: QualixApp) -> Dict[str, Any]:
-    app.add_report_type(FunctionReportType(
-        "unit_test", summarize_unit_tests, description="Test cases and their status"))
-    app.add_report_type(FunctionReportType(
-        "coverage", summarize_coverage, description="Line/branch/function coverage"))
+    app.add_report_type(
+        FunctionReportType(
+            "unit_test", summarize_unit_tests, description="Test cases and their status"
+        )
+    )
+    app.add_report_type(
+        FunctionReportType(
+            "coverage", summarize_coverage, description="Line/branch/function coverage"
+        )
+    )
     for name, summarize in {**analysis.SUMMARIZERS, **build.SUMMARIZERS}.items():
         app.add_report_type(FunctionReportType(name, summarize, analysis.event_tool))
     app.add_sink(StoreSink)

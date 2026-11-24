@@ -10,7 +10,7 @@ from pydantic import model_validator
 
 from qualix.api import Sink
 
-from .attachments import collect_reports
+from .attachments import Attachment, collect_reports
 from .config_models import ConfluencePublishConfig
 from .publisher import ConfluenceClient
 from .render import daily, history, overview, raw_reports, status_overview, summary
@@ -20,8 +20,9 @@ from .reports import ReportEvent, load_reports, load_store
 class DashboardPublisher:
     """Builds the dashboard and component pages from the report history and publishes them."""
 
-    def __init__(self, config: ConfluencePublishConfig,
-                 progress: Optional[Callable[[str], None]] = None) -> None:
+    def __init__(
+        self, config: ConfluencePublishConfig, progress: Optional[Callable[[str], None]] = None
+    ) -> None:
         self.config = config
         self.progress = progress or (lambda message: None)
 
@@ -35,8 +36,10 @@ class DashboardPublisher:
         progress = self.progress
         if config.report_store_url:
             events = load_store(config.report_store_url, config.project)
-        else:
+        elif config.report_file:
             events = load_reports(config.report_file, config.project)
+        else:  # the configuration validator requires one of them
+            raise ValueError("Configure report_file or report_store_url")
         components: Dict[str, List[ReportEvent]] = {
             component: [] for component in config.components
         }
@@ -46,10 +49,11 @@ class DashboardPublisher:
             raise ValueError("No report components found; supply reports or configured components")
         attachments = {
             component: collect_reports(reports, config.report_file, config.raw_reports_directory)
-            if config.upload_raw_reports else []
+            if config.upload_raw_reports
+            else []
             for component, reports in components.items()
         }
-        charts: Dict[str, Dict[str, Any]] = {}
+        charts: Dict[str, Attachment] = {}
         for component, reports in components.items():
             days, snapshots = daily(reports)
             plottable = any(
@@ -62,9 +66,11 @@ class DashboardPublisher:
                 digest = hashlib.sha256(content).hexdigest()
                 # Content-addressed name: the page always points at the chart of its own data.
                 charts[component] = {
-                    "filename": f"evolution-{digest[:16]}.png", "content": content, "sha256": digest,
+                    "filename": f"evolution-{digest[:16]}.png",
+                    "content": content,
+                    "sha256": digest,
                 }
-        dashboard_charts: Dict[str, Dict[str, Any]] = {}  # summary.png / status.png in preview
+        dashboard_charts: Dict[str, Attachment] = {}  # summary.png / status.png in preview
         for kind, prefix, data, render in (
             ("summary", "overview", overview(components), dashboard_png),
             ("status", "status", status_overview(components), status_png),
@@ -73,7 +79,8 @@ class DashboardPublisher:
                 content = render(*data)
                 digest = hashlib.sha256(content).hexdigest()
                 dashboard_charts[kind] = {
-                    "filename": f"{prefix}-{digest[:16]}.png", "content": content,
+                    "filename": f"{prefix}-{digest[:16]}.png",
+                    "content": content,
                     "sha256": digest,
                 }
         chart_names = [
@@ -82,9 +89,12 @@ class DashboardPublisher:
         ]
         bodies = {
             component: history(
-                config.project, component, reports,
+                config.project,
+                component,
+                reports,
                 charts[component]["filename"] if component in charts else None,
-            ) + raw_reports(attachments[component])
+            )
+            + raw_reports(attachments[component])
             for component, reports in sorted(components.items())
         }
         titles = {component: f"{config.page_title} - {component}" for component in components}
@@ -134,6 +144,7 @@ class DashboardPublisher:
         (directory / "publication.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
         return result
 
+
 class ConfluenceSinkOptions(ConfluencePublishConfig):
     """Sink form: the project, report source and raw reports default to the run's."""
 
@@ -153,9 +164,15 @@ class ConfluenceSink(Sink):
     title = "Confluence dashboard"
     category = "publish"
     icon = "brand-confluence"
-    examples = [{"use": "confluence", "when": "manual",
-                 "server_url": "https://example.atlassian.net/wiki", "space_key": "QA",
-                 "parent_page_id": "123456"}]
+    examples = [
+        {
+            "use": "confluence",
+            "when": "manual",
+            "server_url": "https://example.atlassian.net/wiki",
+            "space_key": "QA",
+            "parent_page_id": "123456",
+        }
+    ]
     Options = ConfluenceSinkOptions
 
     def __init__(self, options, ctx) -> None:

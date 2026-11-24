@@ -26,7 +26,9 @@ def _variant(base: Dict[str, Any], key: str, name: str, options: Dict[str, Any])
     properties = {**copy.deepcopy(base.get("properties", {})), **variant.get("properties", {})}
     properties[key] = {"const": name}
     variant["properties"] = properties
-    variant["required"] = sorted(set(variant.get("required", [])) | ({key} if key == "with" else set()))
+    variant["required"] = sorted(
+        set(variant.get("required", [])) | ({key} if key == "with" else set())
+    )
     if variant.get("additionalProperties") is not True:
         variant["additionalProperties"] = False
     variant["title"] = f"{key} = {name}"
@@ -41,8 +43,7 @@ def build_schema(app: QualixApp) -> Dict[str, Any]:
     task_schema = TaskSpec.model_json_schema(by_alias=True, ref_template="#/$defs/{model}")
     defs.update(task_schema.pop("$defs", {}))
     defs["TaskSpec"] = task_schema
-    task_entry = {"anyOf": [{"$ref": "#/$defs/TaskSpec"}, {"type": "boolean"},
-                            {"type": "null"}]}
+    task_entry = {"anyOf": [{"$ref": "#/$defs/TaskSpec"}, {"type": "boolean"}, {"type": "null"}]}
     for owner in (schema, defs.get("ComponentSpec", {}), defs.get("TemplateSpec", {})):
         if "tasks" in owner.get("properties", {}):
             owner["properties"]["tasks"] = {"type": "object", "additionalProperties": task_entry}

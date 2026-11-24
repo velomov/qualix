@@ -21,6 +21,7 @@ from collections import Counter
 from pathlib import Path, PurePosixPath
 from typing import Any, Dict, List, Optional, Tuple
 
+
 def read_legacy(path: Path) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     """A previous-format file and the settings of its ``extension_config_file`` (trusted Python
     executed only when the JSON names it, as the previous format did)."""
@@ -38,23 +39,34 @@ def read_legacy(path: Path) -> Tuple[Dict[str, Any], Dict[str, Any]]:
         raise ValueError(f"Extension configuration is not a Python file: {python_path}")
     namespace = runpy.run_path(str(python_path))
     settings = {
-        key: value for key, value in namespace.items()
+        key: value
+        for key, value in namespace.items()
         if not key.startswith("_") and not isinstance(value, ModuleType) and not callable(value)
     }
     return data, settings
 
 
 CORE_KEYS = {
-    "command", "working_directory", "output_directory", "report_pattern", "timeout",
-    "environment", "append_report_file", "aggregate_report_file", "report_store_url",
-    "raw_reports_directory", "results_output_file", "results_json", "source_directory",
+    "command",
+    "working_directory",
+    "output_directory",
+    "report_pattern",
+    "timeout",
+    "environment",
+    "append_report_file",
+    "aggregate_report_file",
+    "report_store_url",
+    "raw_reports_directory",
+    "results_output_file",
+    "results_json",
+    "source_directory",
 }
 EXECUTOR_EXTENSIONS = {"custom", "qualix_custom"}
 
 
 def _extension_name(extension: str) -> Tuple[str, str]:
     name, _, action = extension.partition(":")
-    name = name[len("qualix_"):] if name.startswith("qualix_") else name
+    name = name[len("qualix_") :] if name.startswith("qualix_") else name
     return name, action
 
 
@@ -87,8 +99,11 @@ def _replace_strings(value: Any, old: str, new: str) -> Any:
     return value
 
 
-def migrate(data: Dict[str, Any], settings: Optional[Dict[str, Any]] = None,
-            source_dir: Optional[Path] = None) -> Tuple[Dict[str, Any], List[str]]:
+def migrate(
+    data: Dict[str, Any],
+    settings: Optional[Dict[str, Any]] = None,
+    source_dir: Optional[Path] = None,
+) -> Tuple[Dict[str, Any], List[str]]:
     """Return the v3 configuration and notes for the user."""
     settings = dict(settings or {})
     notes: List[str] = []
@@ -106,8 +121,10 @@ def migrate(data: Dict[str, Any], settings: Optional[Dict[str, Any]] = None,
         result["jobs"] = data["jobs"]
     database = data.get("database") or {}
     if database.get("connection_string", "sqlite:///qualix.db") != "sqlite:///qualix.db":
-        notes.append("'database' (per-extension collections) has no equivalent; report history "
-                     "goes to the 'store' sinks.")
+        notes.append(
+            "'database' (per-extension collections) has no equivalent; report history "
+            "goes to the 'store' sinks."
+        )
     if data.get("plugins"):
         notes.append("The legacy top-level 'plugins' list was not migrated.")
 
@@ -129,25 +146,34 @@ def migrate(data: Dict[str, Any], settings: Optional[Dict[str, Any]] = None,
     project_tasks: Dict[str, Any] = {}
     for component, subproject, actions in groups:
         renamed: Dict[str, str] = {}
-        names = [a.get("name") for a in actions]
+        names: List[str] = [str(a.get("name") or "") for a in actions]
         for name in names:
             short = name
             if component and name.startswith(component + "-") and len(name) > len(component) + 1:
-                short = name[len(component) + 1:]
+                short = name[len(component) + 1 :]
             renamed[name] = short if list(renamed.values()).count(short) == 0 else name
         tasks: Dict[str, Dict[str, Any]] = {}
         cwds: Counter = Counter()
         for action in actions:
             config = dict(action.get("config") or {})
-            for legacy in ("command", "working_directory", "output_directory", "report_pattern",
-                           "timeout", "environment"):
+            for legacy in (
+                "command",
+                "working_directory",
+                "output_directory",
+                "report_pattern",
+                "timeout",
+                "environment",
+            ):
                 if action.get(legacy) is not None and legacy not in config:
                     config[legacy] = action[legacy]
             extension = action.get("extension") or action.get("plugin") or action.get("type") or ""
             ext_name, ext_action = _extension_name(extension)
             if ext_name == "confluence":
-                confluence = {k: v for k, v in config.items()
-                              if k not in ("command", "working_directory", "timeout")}
+                confluence = {
+                    k: v
+                    for k, v in config.items()
+                    if k not in ("command", "working_directory", "timeout")
+                }
                 continue
             target = config.get("append_report_file") or config.get("aggregate_report_file")
             if target:
@@ -181,17 +207,24 @@ def migrate(data: Dict[str, Any], settings: Optional[Dict[str, Any]] = None,
                 task["tags"] = tags
             if action.get("enabled") is False:
                 task["enabled"] = False
-            metadata = {k: v for k, v in (action.get("metadata") or {}).items()
-                        if not (k == "component" and v == component)}
+            metadata = {
+                k: v
+                for k, v in (action.get("metadata") or {}).items()
+                if not (k == "component" and v == component)
+            }
             if ext_name == "lizard" and ext_action == "analyze":
                 # v2 ran lizard inside qualix; now it is a command like any other tool
-                report = str(Path(config.get("output_directory") or ".")
-                             / (config.get("report_name") or "lizard-metrics.json"))
+                report = str(
+                    Path(config.get("output_directory") or ".")
+                    / (config.get("report_name") or "lizard-metrics.json")
+                )
                 args = [shlex.quote(p) for p in config.get("paths") or ["."]]
                 args += [f"-x {shlex.quote(x)}" for x in config.get("exclude") or []]
                 args += [f"-l {shlex.quote(x)}" for x in config.get("languages") or []]
-                task["run"] = f"${{python}} -m qualix_lizard {' '.join(args)} -o {shlex.quote(report)}"
-                parse = {"with": "lizard", "files": report}
+                task["run"] = (
+                    f"${{python}} -m qualix_lizard {' '.join(args)} -o {shlex.quote(report)}"
+                )
+                parse: Dict[str, Any] = {"with": "lizard", "files": report}
                 for key in ("thresholds", "source_root"):
                     if config.get(key) is not None:
                         parse[key] = config[key]
@@ -200,11 +233,11 @@ def migrate(data: Dict[str, Any], settings: Optional[Dict[str, Any]] = None,
                     metadata["module"] = action["name"]
             elif ext_name not in EXECUTOR_EXTENSIONS and extension:
                 parser = ext_name if ext_action in ("", "parse") else f"{ext_name}:{ext_action}"
-                parse: Dict[str, Any] = {"with": parser}
+                parse = {"with": parser}
                 pattern = config.get("report_pattern")
                 directory = config.get("output_directory")
                 if pattern:
-                    parse["files"] = (str(Path(directory) / pattern) if directory else pattern)
+                    parse["files"] = str(Path(directory) / pattern) if directory else pattern
                 elif directory:
                     parse["files"] = str(Path(directory) / "*")
                 for key, value in config.items():
@@ -217,8 +250,9 @@ def migrate(data: Dict[str, Any], settings: Optional[Dict[str, Any]] = None,
                 if renamed[action["name"]] != action["name"] and "module" not in metadata:
                     metadata["module"] = action["name"]
             elif not task.get("run"):
-                notes.append(f"{component or '-'}:{action['name']}: no command and no parser; "
-                             "dropped")
+                notes.append(
+                    f"{component or '-'}:{action['name']}: no command and no parser; dropped"
+                )
                 continue
             if metadata:
                 task["metadata"] = metadata
@@ -254,27 +288,32 @@ def migrate(data: Dict[str, Any], settings: Optional[Dict[str, Any]] = None,
                 elif relative is not None:
                     task["cwd"] = relative
             base = os.path.join(path, task.get("cwd", ""))
-            parse = task.get("parse")
-            if parse and isinstance(parse.get("files"), str) and os.path.isabs(parse["files"]):
-                relative = _relative(parse["files"], os.path.normpath(base))
+            task_parse = task.get("parse")
+            if (
+                task_parse
+                and isinstance(task_parse.get("files"), str)
+                and os.path.isabs(task_parse["files"])
+            ):
+                relative = _relative(task_parse["files"], os.path.normpath(base))
                 if relative is not None:
-                    parse["files"] = relative
+                    task_parse["files"] = relative
             entry["tasks"][task_name] = _replace_strings(task, path, "${component.path}")
             if "metadata" in task and isinstance(task["metadata"].get("module"), str):
                 module = task["metadata"]["module"]
                 if module.startswith(name + "-"):
-                    entry["tasks"][task_name]["metadata"]["module"] = \
-                        "${component.name}" + module[len(name):]
+                    entry["tasks"][task_name]["metadata"]["module"] = (
+                        "${component.name}" + module[len(name) :]
+                    )
 
     if source_dir is not None:
         config_dir = str(Path(source_dir).resolve())
         for name, entry in components.items():
-            for task_name, task in entry.get("tasks", {}).items():
-                parse = task.get("parse")
-                if parse and isinstance(parse.get("files"), str):
-                    relative = _relative(parse["files"], config_dir)
-                    if relative is not None and os.path.isabs(parse["files"]):
-                        parse["files"] = "${config_dir}/" + relative
+            for task in entry.get("tasks", {}).values():
+                task_parse = task.get("parse")
+                if task_parse and isinstance(task_parse.get("files"), str):
+                    relative = _relative(task_parse["files"], config_dir)
+                    if relative is not None and os.path.isabs(task_parse["files"]):
+                        task_parse["files"] = "${config_dir}/" + relative
             components[name] = _replace_strings(entry, config_dir + "/", "${config_dir}/")
         project_tasks = _replace_strings(project_tasks, config_dir + "/", "${config_dir}/")
     for name, entry in components.items():
@@ -292,40 +331,59 @@ def migrate(data: Dict[str, Any], settings: Optional[Dict[str, Any]] = None,
     sinks: Dict[str, Any] = {}
     archive_dir = None
     for index, (target, _count) in enumerate(report_files.most_common()):
-        sinks["history" if index == 0 else f"history{index + 1}"] = {"use": "store",
-                                                                     "target": target}
+        sinks["history" if index == 0 else f"history{index + 1}"] = {
+            "use": "store",
+            "target": target,
+        }
         archive_dir = archive_dir or str(Path(target).parent)
     for index, (url, _count) in enumerate(store_urls.most_common()):
         url = url.replace("${", "${env:") if url.startswith("${") and "env:" not in url else url
-        sinks["database" if index == 0 else f"database{index + 1}"] = {"use": "store",
-                                                                       "target": url}
+        sinks["database" if index == 0 else f"database{index + 1}"] = {
+            "use": "store",
+            "target": url,
+        }
     if raw_dirs:
         archive_dir = raw_dirs.most_common(1)[0][0]
     for index, (path, _count) in enumerate(records_files.most_common()):
         target = str(Path(path).with_suffix(".jsonl"))
-        sinks["records" if index == 0 else f"records{index + 1}"] = {"use": "records",
-                                                                     "path": target}
+        sinks["records" if index == 0 else f"records{index + 1}"] = {
+            "use": "records",
+            "path": target,
+        }
         notes.append(f"Parsed records now go to {target} as JSON Lines.")
     if archive_dir:
         result["archive_dir"] = archive_dir
-        notes.append(f"archive_dir = {archive_dir}: raw report snapshots stay next to the "
-                     "existing history; logs and ${out} directories also go there.")
+        notes.append(
+            f"archive_dir = {archive_dir}: raw report snapshots stay next to the "
+            "existing history; logs and ${out} directories also go there."
+        )
     if confluence is not None:
-        options = {key[len("confluence_"):]: value for key, value in settings.items()
-                   if key.startswith("confluence_") and key not in
-                   ("confluence_api_token",) and isinstance(value, (str, int, bool, list))}
+        options: Dict[str, Any] = {
+            key[len("confluence_") :]: value
+            for key, value in settings.items()
+            if key.startswith("confluence_")
+            and key not in ("confluence_api_token",)
+            and isinstance(value, (str, int, bool, list))
+        }
         options.update(confluence)
         options.pop("api_token", None)
-        if "report_store_url" in options and options["report_store_url"].startswith("${") \
-                and "env:" not in options["report_store_url"]:
+        if (
+            "report_store_url" in options
+            and options["report_store_url"].startswith("${")
+            and "env:" not in options["report_store_url"]
+        ):
             options["report_store_url"] = options["report_store_url"].replace("${", "${env:")
         sinks["confluence"] = {"use": "confluence", **options}
-        notes.append("Confluence is now a sink run at the end of 'qualix run' (or with "
-                     "'qualix publish confluence'); the API token is read from "
-                     "$CONFLUENCE_API_TOKEN (.env next to the config is loaded).")
+        notes.append(
+            "Confluence is now a sink run at the end of 'qualix run' (or with "
+            "'qualix publish confluence'); the API token is read from "
+            "$CONFLUENCE_API_TOKEN (.env next to the config is loaded)."
+        )
     if len(report_files) > 1 or len(store_urls) > 1:
-        notes.append("Several report targets were used; all are now sinks receiving every "
-                     "event. Restrict a task with 'sinks = [...]' if needed.")
+        notes.append(
+            "Several report targets were used; all are now sinks receiving every "
+            "event. Restrict a task with 'sinks = [...]' if needed."
+        )
 
     if source_dir is not None:  # the new file sits next to the old one: relative paths
         base = str(Path(source_dir).resolve())
@@ -367,7 +425,7 @@ def _extract_templates(components: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
             template_name, index = f"{task_name}-{index}", index + 1
         templates[template_name] = {"tasks": {task_name: bodies[(task_name, body)]}}
         names[(task_name, body)] = template_name
-    for name, entry in components.items():
+    for entry in components.values():
         used = []
         for task_name, task in list((entry.get("tasks") or {}).items()):
             key = (task_name, json.dumps(task, sort_keys=True))
@@ -383,8 +441,11 @@ def _extract_templates(components: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
 
 def _drop_empty(value: Any) -> Any:
     if isinstance(value, dict):
-        return {k: _drop_empty(v) for k, v in value.items()
-                if v is not None and not (k in ("metadata", "env", "tags", "plugins") and not v)}
+        return {
+            k: _drop_empty(v)
+            for k, v in value.items()
+            if v is not None and not (k in ("metadata", "env", "tags", "plugins") and not v)
+        }
     if isinstance(value, list):
         return [_drop_empty(v) for v in value]
     return value

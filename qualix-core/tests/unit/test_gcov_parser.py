@@ -18,10 +18,24 @@ def load(name):
 def test_function_coverage_c_names():
     rows = function_coverage(load("c_project.json")["files"][0])
     assert rows == [
-        {"name": "util_add", "start_line": 3, "execution_count": 4, "lines_total": 3,
-         "lines_covered": 3, "branches_total": 2, "branches_covered": 1},
-        {"name": "util_unused", "start_line": 8, "execution_count": 0, "lines_total": 2,
-         "lines_covered": 0, "branches_total": 0, "branches_covered": 0},
+        {
+            "name": "util_add",
+            "start_line": 3,
+            "execution_count": 4,
+            "lines_total": 3,
+            "lines_covered": 3,
+            "branches_total": 2,
+            "branches_covered": 1,
+        },
+        {
+            "name": "util_unused",
+            "start_line": 8,
+            "execution_count": 0,
+            "lines_total": 2,
+            "lines_covered": 0,
+            "branches_total": 0,
+            "branches_covered": 0,
+        },
     ]
 
 
@@ -38,10 +52,24 @@ def test_function_coverage_cpp_demangled_names():
 def test_function_coverage_older_gcovr_without_functions_list():
     rows = function_coverage(load("old_gcovr.json")["files"][0])
     assert rows == [
-        {"name": "main", "start_line": 1, "execution_count": None, "lines_total": 2,
-         "lines_covered": 2, "branches_total": 2, "branches_covered": 1},
-        {"name": "helper", "start_line": 7, "execution_count": None, "lines_total": 1,
-         "lines_covered": 0, "branches_total": 0, "branches_covered": 0},
+        {
+            "name": "main",
+            "start_line": 1,
+            "execution_count": None,
+            "lines_total": 2,
+            "lines_covered": 2,
+            "branches_total": 2,
+            "branches_covered": 1,
+        },
+        {
+            "name": "helper",
+            "start_line": 7,
+            "execution_count": None,
+            "lines_total": 1,
+            "lines_covered": 0,
+            "branches_total": 0,
+            "branches_covered": 0,
+        },
     ]
 
 
@@ -105,36 +133,71 @@ def test_summarize_counts_shape_with_detail(tmp_path):
     records = parse_gcovr_json(str(GCOVR / "cpp_project.json"), str(tmp_path), str(tmp_path))
     summary = summarize_coverage(records)
     # shape.cpp: 4 lines/3 covered, 4 branches/3 covered, 2 functions/2 covered; shape.h: 10/5, 0/0, 1/1
-    assert summary["counts"] == {"lines_total": 14, "lines_covered": 8, "branches_total": 4,
-                                 "branches_covered": 3, "functions_total": 3,
-                                 "functions_covered": 3}
-    assert summary["summary"] == {"line_percent": 57.14, "branch_percent": 75.0,
-                                  "function_percent": 100.0}
-    assert summary["files"][0] == {"file": "lib/shape.cpp", "lines_total": 4, "lines_covered": 3,
-                                   "branches_total": 4, "branches_covered": 3,
-                                   "functions_total": 2, "functions_covered": 2}
+    assert summary["counts"] == {
+        "lines_total": 14,
+        "lines_covered": 8,
+        "branches_total": 4,
+        "branches_covered": 3,
+        "functions_total": 3,
+        "functions_covered": 3,
+    }
+    assert summary["summary"] == {
+        "line_percent": 57.14,
+        "branch_percent": 75.0,
+        "function_percent": 100.0,
+    }
+    assert summary["files"][0] == {
+        "file": "lib/shape.cpp",
+        "lines_total": 4,
+        "lines_covered": 3,
+        "branches_total": 4,
+        "branches_covered": 3,
+        "functions_total": 2,
+        "functions_covered": 2,
+    }
     assert [f["file"] for f in summary["files"]] == ["lib/shape.cpp", "lib/shape.h"]
     assert [(f["file"], f["name"]) for f in summary["functions"]] == [
-        ("lib/shape.cpp", "Shape::area()"), ("lib/shape.cpp", "Shape::scale(double)")]
+        ("lib/shape.cpp", "Shape::area()"),
+        ("lib/shape.cpp", "Shape::scale(double)"),
+    ]
     assert summary["functions"][1]["lines_covered"] == 1
 
 
 def test_summarize_rate_and_valid_shape():
-    summary = summarize_coverage([
-        {"line_rate": 0.5, "lines_valid": 10, "branch_rate": 0.25, "branches_valid": 4,
-         "function_rate": 1.0, "functions_valid": 2},
-        {"line_rate": 1.0, "lines_valid": 10},
-    ])
-    assert summary["counts"] == {"lines_total": 20, "lines_covered": 15, "branches_total": 4,
-                                 "branches_covered": 1, "functions_total": 2,
-                                 "functions_covered": 2}
-    assert summary["summary"] == {"line_percent": 75.0, "branch_percent": 25.0,
-                                  "function_percent": 100.0}
+    summary = summarize_coverage(
+        [
+            {
+                "line_rate": 0.5,
+                "lines_valid": 10,
+                "branch_rate": 0.25,
+                "branches_valid": 4,
+                "function_rate": 1.0,
+                "functions_valid": 2,
+            },
+            {"line_rate": 1.0, "lines_valid": 10},
+        ]
+    )
+    assert summary["counts"] == {
+        "lines_total": 20,
+        "lines_covered": 15,
+        "branches_total": 4,
+        "branches_covered": 1,
+        "functions_total": 2,
+        "functions_covered": 2,
+    }
+    assert summary["summary"] == {
+        "line_percent": 75.0,
+        "branch_percent": 25.0,
+        "function_percent": 100.0,
+    }
     assert "files" not in summary and "functions" not in summary
 
 
 def test_summarize_empty():
     summary = summarize_coverage([])
-    assert summary["summary"] == {"line_percent": 0.0, "branch_percent": 0.0,
-                                  "function_percent": 0.0}
+    assert summary["summary"] == {
+        "line_percent": 0.0,
+        "branch_percent": 0.0,
+        "function_percent": 0.0,
+    }
     assert set(summary) == {"summary", "counts"}

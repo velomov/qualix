@@ -9,6 +9,7 @@ from urllib.error import HTTPError, URLError
 from xml.etree import ElementTree
 
 import pytest
+
 from qualix_confluence.attachments import collect_reports
 from qualix_confluence.config_models import ConfluencePublishConfig
 from qualix_confluence.publisher import (
@@ -152,45 +153,67 @@ def test_summary_shows_utc_dates_without_times():
 
 def test_summary_groups_metrics_in_six_columns():
     tests = {
-        "total": 10, "passed": 6, "failed": 1, "error": 1, "skipped": 2,
+        "total": 10,
+        "passed": 6,
+        "failed": 1,
+        "error": 1,
+        "skipped": 2,
     }
     counts = {
-        "lines_total": 100, "lines_covered": 90,
-        "branches_total": 100, "branches_covered": 80,
-        "functions_total": 100, "functions_covered": 70,
+        "lines_total": 100,
+        "lines_covered": 90,
+        "branches_total": 100,
+        "branches_covered": 80,
+        "functions_total": 100,
+        "functions_covered": 70,
     }
     body = summary(
         "demo",
-        {"controller": models(
-            event(tests=tests), event(kind="coverage", module="coverage", counts=counts)
-        )},
+        {
+            "controller": models(
+                event(tests=tests), event(kind="coverage", module="coverage", counts=counts)
+            )
+        },
         {},
     )
-    root = ElementTree.fromstring(
-        '<root xmlns:ac="urn:ac" xmlns:ri="urn:ri">' + body + "</root>"
-    )
+    root = ElementTree.fromstring('<root xmlns:ac="urn:ac" xmlns:ri="urn:ri">' + body + "</root>")
     header, row = root.findall("./table/tbody/tr")
     assert [cell.text for cell in header] == [
-        "Component", "Overall", "Test Results", "Coverage Results", "Source (git)",
+        "Component",
+        "Overall",
+        "Test Results",
+        "Coverage Results",
+        "Source (git)",
         "Last Report Date",
     ]
     assert len(row) == 6
     assert [p.text for p in row[2].findall("p")] == [
-        "Passed / Total: ", "Failures + Errors: ", "Skipped: ",
+        "Passed / Total: ",
+        "Failures + Errors: ",
+        "Skipped: ",
     ]
     assert [p.text for p in row[3].findall("p")] == ["Line: ", "Branch: ", "Function: "]
-    assert [cell.text for cell in row[2].findall(".//{urn:ac}parameter")
-            if cell.get("{urn:ac}name") == "title"] == ["6 / 10", "2", "2"]
-    assert [cell.text for cell in row[3].findall(".//{urn:ac}parameter")
-            if cell.get("{urn:ac}name") == "title"] == ["90.00%", "80.00%", "70.00%"]
+    assert [
+        cell.text
+        for cell in row[2].findall(".//{urn:ac}parameter")
+        if cell.get("{urn:ac}name") == "title"
+    ] == ["6 / 10", "2", "2"]
+    assert [
+        cell.text
+        for cell in row[3].findall(".//{urn:ac}parameter")
+        if cell.get("{urn:ac}name") == "title"
+    ] == ["90.00%", "80.00%", "70.00%"]
     assert row[5].text == "2026-11-10"
 
 
-@pytest.mark.parametrize("events", [
-    models(event("2026-11-09"), coverage("2026-11-11")),
-    models(event("2026-11-11")),
-    models(coverage("2026-11-11")),
-])
+@pytest.mark.parametrize(
+    "events",
+    [
+        models(event("2026-11-09"), coverage("2026-11-11")),
+        models(event("2026-11-11")),
+        models(coverage("2026-11-11")),
+    ],
+)
 def test_summary_single_date_uses_latest_available_execution(events):
     body = summary("demo", {"controller": events}, {})
     assert "<td>2026-11-11</td>" in body
@@ -210,8 +233,7 @@ def test_missing_day_metric_breaks_trend_and_escapes_text():
     assert "&lt;script&gt;&amp;" in body
     line_row = body.split("<td>Line coverage</td>", 1)[1].split("</tr>", 1)[0]
     assert line_row == (
-        f"<td>{coverage_value(80)}</td><td>{coverage_value(None)}</td>"
-        f"<td>{coverage_value(80)}</td>"
+        f"<td>{coverage_value(80)}</td><td>{coverage_value(None)}</td><td>{coverage_value(80)}</td>"
     )
     assert "No reports available" in history("demo", "none", [])
     body = summary("demo", {"<script>]]>": []}, {"<script>]]>": 'a"b'})
@@ -263,7 +285,7 @@ def test_gcovr_color_boundaries(value, color):
 def test_test_values_colored_consistently_in_summary_and_history(counts, color):
     tests = dict(zip(("total", "passed", "failed", "skipped", "error"), counts))
     events = models(event(tests=tests), coverage(total=100, covered=75))
-    expected = value_badge(f'{tests["passed"]} / {tests["total"]}', color)
+    expected = value_badge(f"{tests['passed']} / {tests['total']}", color)
     for body in (
         summary("demo", {"controller": events}, {}),
         history("demo", "controller", events),
@@ -438,11 +460,13 @@ def archived_event(tmp_path, content=b"<testsuites>full report</testsuites>", **
     source = tmp_path / "unit_tests.xml"
     source.write_bytes(content)
     item = event(**kwargs)
-    item["raw_reports"] = [{
-        "path": source.name,
-        "name": "unit_tests.xml",
-        "sha256": hashlib.sha256(content).hexdigest(),
-    }]
+    item["raw_reports"] = [
+        {
+            "path": source.name,
+            "name": "unit_tests.xml",
+            "sha256": hashlib.sha256(content).hexdigest(),
+        }
+    ]
     return item
 
 
@@ -462,11 +486,13 @@ def test_attachment_multipart_integrity_and_idempotence(tmp_path, monkeypatch):
             return content
         if method == "POST":
             uploads.append((payload, options))
-            saved.append({
-                "id": "999",
-                "title": attachment["filename"],
-                "_links": {"download": "/wiki/download/attachments/789/report.xml"},
-            })
+            saved.append(
+                {
+                    "id": "999",
+                    "title": attachment["filename"],
+                    "_links": {"download": "/wiki/download/attachments/789/report.xml"},
+                }
+            )
         return {"results": saved}
 
     monkeypatch.setattr(api, "request", request)
@@ -496,14 +522,19 @@ def test_attachment_failures_are_explicit(tmp_path, monkeypatch, failure):
         if method == "POST":
             if failure == "upload":
                 raise RuntimeError("HTTP 403")
-            saved.append({
-                "id": "999",
-                "title": attachment["filename"],
-                "_links": {"download": (
-                    "https://other.example/file" if failure == "unsafe-download"
-                    else "/download/attachments/789/report.xml"
-                )},
-            })
+            saved.append(
+                {
+                    "id": "999",
+                    "title": attachment["filename"],
+                    "_links": {
+                        "download": (
+                            "https://other.example/file"
+                            if failure == "unsafe-download"
+                            else "/download/attachments/789/report.xml"
+                        )
+                    },
+                }
+            )
         return {"results": saved}
 
     monkeypatch.setattr(api, "request", request)
@@ -547,10 +578,15 @@ def test_request_uploads_bytes_and_downloads_binary_without_json_conversion(tmp_
     api.opener = Mock()
     api.opener.open.return_value = BytesIO(b'{"results": []}')
     payload = b"--multipart\r\n\x00\xff"
-    api.request("POST", "/rest/api/content/789/child/attachment", payload, headers={
-        "Content-Type": "multipart/form-data; boundary=example",
-        "X-Atlassian-Token": "nocheck",
-    })
+    api.request(
+        "POST",
+        "/rest/api/content/789/child/attachment",
+        payload,
+        headers={
+            "Content-Type": "multipart/form-data; boundary=example",
+            "X-Atlassian-Token": "nocheck",
+        },
+    )
     request = api.opener.open.call_args.args[0]
     assert request.data == payload
     assert request.get_header("Content-type") == "multipart/form-data; boundary=example"
@@ -564,7 +600,13 @@ def test_request_uploads_bytes_and_downloads_binary_without_json_conversion(tmp_
 
 
 def git(branch="develop", commit="a" * 40, dirty=False):
-    return {"branch": branch, "commit": commit, "describe": None, "commit_date": None, "dirty": dirty}
+    return {
+        "branch": branch,
+        "commit": commit,
+        "describe": None,
+        "commit_date": None,
+        "dirty": dirty,
+    }
 
 
 def with_git(item, **kwargs):
@@ -623,23 +665,36 @@ def test_no_carry_forward_across_report_types():
 
 
 def test_blocked_day_does_not_fall_back_to_previous_day():
-    events = models(event("2026-11-11", component="link"), {
-        **event("2026-11-12", kind="blocked", component="link"),
-        "data": {"blocked_report_type": "unit_test", "blocked_by": ["link-build"]},
-    })
+    events = models(
+        event("2026-11-11", component="link"),
+        {
+            **event("2026-11-12", kind="blocked", component="link"),
+            "data": {"blocked_report_type": "unit_test", "blocked_by": ["link-build"]},
+        },
+    )
     value = metrics(events)
     assert value["status"] == "BLOCKED" and value["total"] == 0
 
 
 def test_later_blocked_run_supersedes_earlier_result_of_same_module():
-    stale = event("2026-11-12", component="link", module="link-unit-tests",
-                  tests={"total": 8, "passed": 0, "failed": 0, "skipped": 8, "error": 0})
-    blocked = {**event("2026-11-12", kind="blocked", component="link", module="link-unit-tests"),
-               "timestamp": "2026-11-12T15:00:00Z",
-               "data": {"blocked_report_type": "unit_test", "blocked_by": ["link-build"]}}
+    stale = event(
+        "2026-11-12",
+        component="link",
+        module="link-unit-tests",
+        tests={"total": 8, "passed": 0, "failed": 0, "skipped": 8, "error": 0},
+    )
+    blocked = {
+        **event("2026-11-12", kind="blocked", component="link", module="link-unit-tests"),
+        "timestamp": "2026-11-12T15:00:00Z",
+        "data": {"blocked_report_type": "unit_test", "blocked_by": ["link-build"]},
+    }
     assert metrics(models(stale, blocked))["status"] == "BLOCKED"
-    rerun = {**stale, "event_id": "rerun", "timestamp": "2026-11-12T16:00:00Z",
-             "data": {"tests": {"total": 8, "passed": 8, "failed": 0, "skipped": 0, "error": 0}}}
+    rerun = {
+        **stale,
+        "event_id": "rerun",
+        "timestamp": "2026-11-12T16:00:00Z",
+        "data": {"tests": {"total": 8, "passed": 8, "failed": 0, "skipped": 0, "error": 0}},
+    }
     assert metrics(models(stale, blocked, rerun))["status"] == "PASSED"
 
 
@@ -651,7 +706,8 @@ def test_history_embeds_evolution_chart_and_chart_is_deterministic():
     days, snapshots = daily(events)
     png = evolution_png("controller", [d.isoformat() for d in days], snapshots)
     assert png.startswith(b"\x89PNG") and png == evolution_png(
-        "controller", [d.isoformat() for d in days], snapshots)
+        "controller", [d.isoformat() for d in days], snapshots
+    )
     page = history("demo", "controller", events, "evolution-abc.png")
     root = ElementTree.fromstring('<root xmlns:ac="urn:ac" xmlns:ri="urn:ri">' + page + "</root>")
     assert root.find(".//{urn:ri}attachment").get("{urn:ri}filename") == "evolution-abc.png"
@@ -671,8 +727,10 @@ def test_chart_markup_survives_confluence_save_normalization():
 
     sent = chart_image("evolution-abc.png", "controller")
     # What Confluence Cloud returns after saving (it drops ac:alt; may add version-at-save).
-    saved = ('<p><ac:image ac:width="900"><ri:attachment ri:filename="evolution-abc.png" '
-             'ri:version-at-save="1" /></ac:image></p>')
+    saved = (
+        '<p><ac:image ac:width="900"><ri:attachment ri:filename="evolution-abc.png" '
+        'ri:version-at-save="1" /></ac:image></p>'
+    )
     assert "ac:alt" not in sent
     assert normalized_storage(sent) == normalized_storage(saved)
 
@@ -708,8 +766,10 @@ def test_status_overview_counts_components_per_status_without_carry_forward():
     from qualix_confluence.render import status_overview
 
     failing = {"tests": {"total": 2, "passed": 1, "failed": 1, "skipped": 0, "error": 0}}
-    blocked = {**event("2026-11-11", kind="blocked", component="link"),
-               "data": {"blocked_report_type": "unit_test", "blocked_by": ["build"]}}
+    blocked = {
+        **event("2026-11-11", kind="blocked", component="link"),
+        "data": {"blocked_report_type": "unit_test", "blocked_by": ["build"]},
+    }
     components = {
         "controller": models(event("2026-11-10"), event("2026-11-11", **failing)),
         "modem": models(event("2026-11-10", component="modem")),
@@ -717,17 +777,34 @@ def test_status_overview_counts_components_per_status_without_carry_forward():
         "never": [],
     }
     latest, days, totals = status_overview(components)
-    assert latest == {"PASSED": 1, "FAILED": 1, "BLOCKED": 1, "NOT RUN": 1, "PARTIAL": 0,
-                      "total": 4}
+    assert latest == {
+        "PASSED": 1,
+        "FAILED": 1,
+        "BLOCKED": 1,
+        "NOT RUN": 1,
+        "PARTIAL": 0,
+        "total": 4,
+    }
     assert days == ["2026-11-10", "2026-11-11"]
     # Every component is counted each day; one without reports that day is NOT RUN.
-    assert totals[0] == {"PASSED": 2, "FAILED": 0, "BLOCKED": 0, "NOT RUN": 2, "PARTIAL": 0,
-                         "total": 4}
-    assert totals[1] == {"PASSED": 0, "FAILED": 1, "BLOCKED": 1, "NOT RUN": 2, "PARTIAL": 0,
-                         "total": 4}
+    assert totals[0] == {
+        "PASSED": 2,
+        "FAILED": 0,
+        "BLOCKED": 0,
+        "NOT RUN": 2,
+        "PARTIAL": 0,
+        "total": 4,
+    }
+    assert totals[1] == {
+        "PASSED": 0,
+        "FAILED": 1,
+        "BLOCKED": 1,
+        "NOT RUN": 2,
+        "PARTIAL": 0,
+        "total": 4,
+    }
     png = status_png(latest, days, totals)
     assert png.startswith(b"\x89PNG") and png == status_png(latest, days, totals)
     assert status_overview({"never": []}) is None
     body = summary("demo", components, {}, None, "status-abc.png")
     assert body.index('ri:filename="status-abc.png"') < body.index("<table>")
-

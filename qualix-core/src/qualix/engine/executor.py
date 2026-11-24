@@ -12,8 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Mapping, Optional, Sequence, Union
 
-
-_running: "set[subprocess.Popen]" = set()
+_running: set[subprocess.Popen] = set()
 _running_lock = threading.Lock()
 
 
@@ -34,9 +33,16 @@ class ExecResult:
     tail: List[str] = field(default_factory=list)
 
 
-def execute(commands: Sequence[List[str]], cwd: Path, env: Mapping[str, str],
-            timeout: Optional[float], log_path: Path, ok_exit_codes: Union[Sequence[int], str] = (0,),
-            tail_lines: int = 40, labels: Sequence[str] = ()) -> ExecResult:
+def execute(
+    commands: Sequence[List[str]],
+    cwd: Path,
+    env: Mapping[str, str],
+    timeout: Optional[float],
+    log_path: Path,
+    ok_exit_codes: Union[Sequence[int], str] = (0,),
+    tail_lines: int = 40,
+    labels: Sequence[str] = (),
+) -> ExecResult:
     """Run ``commands`` in sequence (stopping at the first failure), stdout+stderr to
     ``log_path``. ``timeout`` covers all of them; on expiry the whole process group is killed."""
     log_path.parent.mkdir(parents=True, exist_ok=True)
@@ -55,8 +61,13 @@ def execute(commands: Sequence[List[str]], cwd: Path, env: Mapping[str, str],
                 break
             try:
                 process = subprocess.Popen(
-                    argv, cwd=cwd, env=environment, stdout=log, stderr=subprocess.STDOUT,
-                    stdin=subprocess.DEVNULL, start_new_session=(os.name != "nt"),
+                    argv,
+                    cwd=cwd,
+                    env=environment,
+                    stdout=log,
+                    stderr=subprocess.STDOUT,
+                    stdin=subprocess.DEVNULL,
+                    start_new_session=(os.name != "nt"),
                 )
             except OSError as exc:
                 result = ExecResult("error", message=f"Cannot start {argv[0]}: {exc}")

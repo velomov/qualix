@@ -5,19 +5,27 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
 
-
 _HINTS = {
-    "server_url": {"format": "uri", "x-ui-group": "Connection", "x-ui-order": 1,
-                   "x-ui-placeholder": "https://example.atlassian.net/wiki"},
+    "server_url": {
+        "format": "uri",
+        "x-ui-group": "Connection",
+        "x-ui-order": 1,
+        "x-ui-placeholder": "https://example.atlassian.net/wiki",
+    },
     "space_key": {"x-ui-group": "Connection", "x-ui-order": 2},
     "parent_page_id": {"x-ui-group": "Connection", "x-ui-order": 3},
-    "server_user": {"x-ui-group": "Connection", "x-ui-order": 4,
-                    "description": "Account e-mail (default: $CONFLUENCE_USER)"},
-    "api_token": {"x-ui-group": "Connection", "x-ui-order": 5,
-                  "description": "Use ${env:CONFLUENCE_API_TOKEN}; never stored in clear"},
+    "server_user": {
+        "x-ui-group": "Connection",
+        "x-ui-order": 4,
+        "description": "Account e-mail (default: $CONFLUENCE_USER)",
+    },
+    "api_token": {
+        "x-ui-group": "Connection",
+        "x-ui-order": 5,
+        "description": "Use ${env:CONFLUENCE_API_TOKEN}; never stored in clear",
+    },
     "page_title": {"x-ui-group": "Pages"},
-    "components": {"x-ui-group": "Pages", "x-ui-widget": "tags",
-                   "x-ui-options-from": "components"},
+    "components": {"x-ui-group": "Pages", "x-ui-widget": "tags", "x-ui-options-from": "components"},
     "full_width": {"x-ui-group": "Pages"},
     "upload_raw_reports": {"x-ui-group": "Pages"},
     "preview": {"x-ui-group": "Behaviour"},
@@ -40,18 +48,21 @@ def _ui_hints(schema: dict) -> None:
 
 
 class ConfluencePublishConfig(BaseModel):
-    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True,
-                              json_schema_extra=_ui_hints)
+    model_config = ConfigDict(
+        extra="forbid", hide_input_in_errors=True, json_schema_extra=_ui_hints
+    )
 
     report_file: Optional[str] = Field(
         default=None, min_length=1, description="Aggregated reports JSON file"
     )
     report_store_url: Optional[str] = Field(
-        default=None, min_length=1,
+        default=None,
+        min_length=1,
         description="SQLAlchemy URL of the report database (${VAR} expanded); replaces report_file",
     )
     raw_reports_directory: Optional[str] = Field(
-        default=None, min_length=1,
+        default=None,
+        min_length=1,
         description="Base directory of raw report snapshots (default: the report file's directory)",
     )
     project: str = Field(min_length=1, description="Project identifier in the report file")

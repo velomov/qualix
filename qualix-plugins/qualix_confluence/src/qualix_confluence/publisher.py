@@ -8,12 +8,13 @@ import re
 import ssl
 import uuid
 from html.entities import html5
+from typing import Any, Dict
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener
 from xml.etree import ElementTree
 
-from .attachments import RawAttachment
+from .attachments import Attachment
 from .config_models import ConfluencePublishConfig
 
 
@@ -95,7 +96,9 @@ class ConfluenceClient:
             data=(
                 payload
                 if isinstance(payload, bytes)
-                else json.dumps(payload).encode() if payload is not None else None
+                else json.dumps(payload).encode()
+                if payload is not None
+                else None
             ),
             headers={
                 "Authorization": self.authorization,
@@ -119,7 +122,7 @@ class ConfluenceClient:
                 "Cannot connect to Confluence; check server_url, network and trusted CA bundle"
             ) from None
 
-    def attach(self, page_id: str, attachment: RawAttachment) -> dict:
+    def attach(self, page_id: str, attachment: Attachment) -> dict:
         filename = attachment["filename"]
         if not re.fullmatch(r"[a-zA-Z0-9_.-]+\.(xml|json|png)", filename):
             raise ValueError("Invalid attachment filename")
@@ -135,7 +138,7 @@ class ConfluenceClient:
         if not existing:
             boundary = "qualix-" + uuid.uuid4().hex
             media_type = {".json": "application/json", ".png": "image/png"}.get(
-                filename[filename.rfind("."):], "application/xml"
+                filename[filename.rfind(".") :], "application/xml"
             )
             body = (
                 (
@@ -150,7 +153,9 @@ class ConfluenceClient:
                 + f"\r\n--{boundary}--\r\n".encode()
             )
             self.request(
-                "POST", endpoint, body,
+                "POST",
+                endpoint,
+                body,
                 headers={
                     "Content-Type": f"multipart/form-data; boundary={boundary}",
                     "X-Atlassian-Token": "nocheck",
@@ -165,12 +170,17 @@ class ConfluenceClient:
             raise ValueError("Confluence returned an unsafe attachment download URL")
         base_path = urlsplit(self.config.server_url).path.rstrip("/")
         if base_path and download.startswith(base_path + "/"):
-            download = download[len(base_path):]
+            download = download[len(base_path) :]
         content = self.request("GET", download, binary=True)
         if hashlib.sha256(content).hexdigest() != digest:
-            raise RuntimeError(f"Confluence attachment checksum verification failed for {filename!r}")
+            raise RuntimeError(
+                f"Confluence attachment checksum verification failed for {filename!r}"
+            )
         return {
-            "id": saved[0]["id"], "filename": filename, "sha256": digest, "operation": operation
+            "id": saved[0]["id"],
+            "filename": filename,
+            "sha256": digest,
+            "operation": operation,
         }
 
     def get_page(self, page_id: str):
@@ -221,7 +231,7 @@ class ConfluenceClient:
         existing = self.request("GET", "/rest/api/content?" + query)["results"]
         if len(existing) > 1:
             raise ValueError(f"Multiple Confluence pages have the title {title!r}")
-        payload = {
+        payload: Dict[str, Any] = {
             "type": "page",
             "title": title,
             "body": {"storage": {"value": body, "representation": "storage"}},
@@ -241,7 +251,7 @@ class ConfluenceClient:
                     "number": page["version"]["number"] + 1,
                     "message": "Qualix test dashboard update",
                 }
-                page = self.request("PUT", f'/rest/api/content/{page["id"]}', payload)
+                page = self.request("PUT", f"/rest/api/content/{page['id']}", payload)
                 operation = "updated"
         else:
             payload.update(

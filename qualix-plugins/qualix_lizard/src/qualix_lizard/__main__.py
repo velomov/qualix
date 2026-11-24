@@ -15,12 +15,24 @@ from qualix_lizard.metrics import DEFAULT_REPORT, analyze
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(prog="python -m qualix_lizard", description=__doc__.split("::")[0])
+    parser = argparse.ArgumentParser(
+        prog="python -m qualix_lizard", description=__doc__.split("::")[0]
+    )
     parser.add_argument("paths", nargs="*", default=["."], help="Sources to analyze")
-    parser.add_argument("-x", "--exclude", action="append", default=[],
-                        help="fnmatch pattern on full paths (repeatable), e.g. '*/tests/*'")
-    parser.add_argument("-l", "--language", action="append", default=[],
-                        help="lizard language (repeatable), e.g. cpp")
+    parser.add_argument(
+        "-x",
+        "--exclude",
+        action="append",
+        default=[],
+        help="fnmatch pattern on full paths (repeatable), e.g. '*/tests/*'",
+    )
+    parser.add_argument(
+        "-l",
+        "--language",
+        action="append",
+        default=[],
+        help="lizard language (repeatable), e.g. cpp",
+    )
     parser.add_argument("-o", "--output", default=DEFAULT_REPORT, help="Report file")
     args = parser.parse_args(argv)
     missing = [path for path in args.paths if not Path(path).exists()]

@@ -1,12 +1,18 @@
 """Fixtures for the qualix command tests: a temporary project and the test plugin."""
 
 import json
+import os
 import textwrap
 from pathlib import Path
 from typing import Any, Dict
 
 import pytest
 import yaml
+
+# The tests read the command output as plain text. Rich decides on colours when the module-level
+# consoles are created (at import), so drop the variables forcing them (set by CI) beforehand.
+for _name in ("FORCE_COLOR", "CLICOLOR_FORCE", "TTY_COMPATIBLE", "TTY_INTERACTIVE"):
+    os.environ.pop(_name, None)
 
 DATA = Path(__file__).parent / "data"
 

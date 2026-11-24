@@ -81,14 +81,14 @@ from pydantic import BaseModel, Field
 
 class MyActionConfig(BaseModel):
     """Configuration for my:action."""
-    
+
     model_config = {
         "json_schema_extra": {
             "title": "My Action Configuration",
             "description": "Description of what this action does"
         }
     }
-    
+
     command: str = Field(
         description="Command to execute"
     )
@@ -173,13 +173,13 @@ from pydantic import BaseModel, Field
 class Config(BaseModel):
     # Required string
     name: str = Field(description="Name of the component")
-    
+
     # Optional string with default
     description: Optional[str] = Field(
         default=None,
         description="Optional description"
     )
-    
+
     # Integer with constraints
     timeout: int = Field(
         default=3600,
@@ -187,19 +187,19 @@ class Config(BaseModel):
         ge=1,  # >= 1
         le=86400  # <= 24 hours
     )
-    
+
     # Boolean
     enabled: bool = Field(
         default=True,
         description="Whether action is enabled"
     )
-    
+
     # List of strings
     tags: List[str] = Field(
         default_factory=list,
         description="Tags for filtering"
     )
-    
+
     # Dictionary
     environment: Dict[str, str] = Field(
         default_factory=dict,
@@ -253,7 +253,7 @@ class Config(BaseModel):
         default=8080,
         description="Server port"
     )
-    
+
     @field_validator('port')
     @classmethod
     def validate_port(cls, v):
@@ -308,14 +308,14 @@ from pydantic import BaseModel, Field
 
 class DockerBuildConfig(BaseModel):
     """Configuration for docker:build action."""
-    
+
     model_config = {
         "json_schema_extra": {
             "title": "Docker Build Configuration",
             "description": "Build Docker images"
         }
     }
-    
+
     dockerfile: str = Field(
         default="Dockerfile",
         description="Path to Dockerfile"
@@ -339,14 +339,14 @@ class DockerBuildConfig(BaseModel):
 
 class DockerRunConfig(BaseModel):
     """Configuration for docker:run action."""
-    
+
     model_config = {
         "json_schema_extra": {
             "title": "Docker Run Configuration",
             "description": "Run commands in Docker containers"
         }
     }
-    
+
     image: str = Field(
         description="Docker image to use (e.g., 'python:3.11', 'ubuntu:22.04')"
     )
@@ -405,10 +405,10 @@ from .config_models import (
 def setup(registry=None):
     """Register Docker extension."""
     registry = registry or get_extension_registry()
-    
+
     registry.register_action("docker", "build", DockerBuildAction)
     registry.register_action("docker", "run", DockerRunAction)
-    
+
     return {"version": "1.0.0"}
 
 
@@ -431,7 +431,7 @@ After installing this extension (`pip install qualix-docker`), it would automati
 1. Check that `EXTENSION_METADATA` is exported in `__init__.py`:
    ```python
    from .config_models import EXTENSION_METADATA
-   
+
    __all__ = ["EXTENSION_METADATA", ...]
    ```
 
@@ -475,10 +475,10 @@ Potential future improvements:
 
 The Qualix GUI configuration system provides a powerful, extensible way to configure projects:
 
-✓ **No core changes needed** - extensions are self-describing  
-✓ **Type-safe configuration** - Pydantic validation  
-✓ **Runtime discovery** - install extension → appears in GUI  
-✓ **User-friendly** - clear forms, help text, validation messages  
+✓ **No core changes needed** - extensions are self-describing
+✓ **Type-safe configuration** - Pydantic validation
+✓ **Runtime discovery** - install extension → appears in GUI
+✓ **User-friendly** - clear forms, help text, validation messages
 ✓ **Developer-friendly** - simple API, clear patterns
 
 By combining Pydantic models with PyQt, Qualix provides a professional configuration experience that scales with your needs.

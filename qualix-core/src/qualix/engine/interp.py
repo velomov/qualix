@@ -28,8 +28,12 @@ class InterpolationError(ValueError):
     pass
 
 
-def interpolate(value: Any, scope: Mapping[str, Any], environ: Optional[Mapping[str, str]] = None,
-                where: str = "") -> Any:
+def interpolate(
+    value: Any,
+    scope: Mapping[str, Any],
+    environ: Optional[Mapping[str, str]] = None,
+    where: str = "",
+) -> Any:
     """Expand ``${...}`` in every string of ``value`` (recursively for lists and dicts)."""
     environ = os.environ if environ is None else environ
     if isinstance(value, str):
@@ -37,8 +41,10 @@ def interpolate(value: Any, scope: Mapping[str, Any], environ: Optional[Mapping[
     if isinstance(value, list):
         return [interpolate(item, scope, environ, where) for item in value]
     if isinstance(value, dict):
-        return {key: interpolate(item, scope, environ, f"{where}.{key}" if where else key)
-                for key, item in value.items()}
+        return {
+            key: interpolate(item, scope, environ, f"{where}.{key}" if where else key)
+            for key, item in value.items()
+        }
     return value
 
 
@@ -50,8 +56,10 @@ def _lookup(name: str, scope: Mapping[str, Any], environ: Mapping[str, str], whe
             return environ[var]
         if sep:
             return default
-        raise InterpolationError(f"{where}: environment variable '{var}' is not set "
-                                 f"(use ${{env:{var}:-default}} for a default)")
+        raise InterpolationError(
+            f"{where}: environment variable '{var}' is not set "
+            f"(use ${{env:{var}:-default}} for a default)"
+        )
     key = name[5:] if name.startswith("vars.") else name
     variables = scope.get("vars") or {}
     if "." not in key and key in variables:
@@ -67,7 +75,7 @@ def _expand(text: str, scope: Mapping[str, Any], environ: Mapping[str, str], whe
     for _ in range(10):  # variables may reference variables
         changed = False
 
-        def replace(match: "re.Match[str]") -> str:
+        def replace(match: re.Match[str]) -> str:
             nonlocal changed
             escaped, name = match.group(1), match.group(2).strip()
             if escaped:

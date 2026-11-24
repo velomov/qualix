@@ -21,7 +21,11 @@ def value_badge(text: str, color: str) -> str:
 
 def badge(status: str) -> str:
     color = {
-        "PASSED": "Green", "FAILED": "Red", "PARTIAL": "Yellow", "NOT RUN": "Grey", "BLOCKED": "Red",
+        "PASSED": "Green",
+        "FAILED": "Red",
+        "PARTIAL": "Yellow",
+        "NOT RUN": "Grey",
+        "BLOCKED": "Red",
     }[status]
     return value_badge(status, color)
 
@@ -74,9 +78,11 @@ def source(revisions: List[GitInfo]) -> str:
 def overall(value: dict) -> str:
     text = badge(value["status"])
     if value["status"] == "BLOCKED":
-        text += "<p>Blocked by: " + ", ".join(
-            f"<code>{escape(dep)}</code>" for dep in value["blocked_by"]
-        ) + "</p>"
+        text += (
+            "<p>Blocked by: "
+            + ", ".join(f"<code>{escape(dep)}</code>" for dep in value["blocked_by"])
+            + "</p>"
+        )
     return text
 
 
@@ -100,14 +106,14 @@ def overview(components: Dict[str, List[ReportEvent]]) -> Optional[tuple]:
     only the components that reported that day; nothing is carried forward. ``None`` when no
     component has test results.
     """
-    latest = {key: 0 for key in OUTCOME_KEYS}
+    latest = dict.fromkeys(OUTCOME_KEYS, 0)
     per_day: Dict = {}
     for events in components.values():
         value = metrics(events)
         for key in OUTCOME_KEYS:
             latest[key] += value[key]
         for day, snapshot in zip(*daily(events)):
-            totals = per_day.setdefault(day, {key: 0 for key in OUTCOME_KEYS})
+            totals = per_day.setdefault(day, dict.fromkeys(OUTCOME_KEYS, 0))
             for key in OUTCOME_KEYS:
                 totals[key] += snapshot[key]
     if not latest["total"]:
@@ -122,8 +128,9 @@ def status_overview(components: Dict[str, List[ReportEvent]]) -> Optional[tuple]
     The latest status is the one in the summary table. On a day, every component is counted: one
     without reports that day is NOT RUN (no carry-forward). ``None`` when nothing was reported.
     """
+
     def counts(statuses: List[str]) -> dict:
-        value = {status: 0 for status in RANK}
+        value = dict.fromkeys(RANK, 0)
         for status in statuses:
             value[status] += 1
         return {**value, "total": len(statuses)}
@@ -133,10 +140,12 @@ def status_overview(components: Dict[str, List[ReportEvent]]) -> Optional[tuple]
         return None
     latest = counts([metrics(events)["status"] for events in components.values()])
     totals = [
-        counts([
-            metrics([event for event in events if event.timestamp.date() == day])["status"]
-            for events in components.values()
-        ])
+        counts(
+            [
+                metrics([event for event in events if event.timestamp.date() == day])["status"]
+                for events in components.values()
+            ]
+        )
         for day in days
     ]
     return latest, [day.isoformat() for day in days], totals
@@ -164,18 +173,23 @@ def summary(
                 label,
                 overall(value),
                 "<p>Passed / Total: "
-                + test_value(f'{value["passed"]} / {value["total"]}', value)
+                + test_value(f"{value['passed']} / {value['total']}", value)
                 + "</p><p>Failures + Errors: "
                 + test_value(str(value["failed"] + value["error"]), value)
                 + "</p><p>Skipped: "
                 + test_value(str(value["skipped"]), value)
                 + "</p>",
-                "<p>Line: " + coverage_value(value["lines"])
-                + "</p><p>Branch: " + coverage_value(value["branches"])
-                + "</p><p>Function: " + coverage_value(value["functions"]) + "</p>",
+                "<p>Line: "
+                + coverage_value(value["lines"])
+                + "</p><p>Branch: "
+                + coverage_value(value["branches"])
+                + "</p><p>Function: "
+                + coverage_value(value["functions"])
+                + "</p>",
                 source(value["revisions"]),
                 max(event.timestamp for event in events).date().isoformat()
-                if events else "No data",
+                if events
+                else "No data",
             ]
         )
     return (
@@ -260,7 +274,7 @@ def history(
                 if value["total"]:
                     current = RANK[value["status"]]
             elif key == "counts":
-                cell = test_value(f'{value["passed"]} / {value["total"]}', value)
+                cell = test_value(f"{value['passed']} / {value['total']}", value)
             elif key in ("failed", "error", "skipped"):
                 cell = test_value(str(value[key]) if value["total"] else "No data", value)
             else:
@@ -273,9 +287,7 @@ def history(
             cells.append(cell + trend(current, previous))
             previous = current
         rows.append(cells)
-    legend = (
-        ""
-    )
+    legend = ""
     body = f"<h1>{escape(component)}: daily evolution</h1>" + notice(project) + legend
     if not days:
         return body + "<p>No reports available.</p>" + badge("NOT RUN")
@@ -290,15 +302,17 @@ def raw_reports(attachments: List[RawAttachment]) -> str:
         filename = escape(attachment["filename"], quote=True)
         link = (
             f'<ac:link><ri:attachment ri:filename="{filename}" />'
-            f'<ac:link-body>{escape(attachment["label"])}</ac:link-body></ac:link>'
+            f"<ac:link-body>{escape(attachment['label'])}</ac:link-body></ac:link>"
         )
-        rows.append([
-            escape(attachment["module"]),
-            escape(attachment["report_type"]),
-            escape(attachment["timestamp"]),
-            escape(attachment["commit"]) if attachment["commit"] else "",
-            link,
-        ])
+        rows.append(
+            [
+                escape(attachment["module"]),
+                escape(attachment["report_type"]),
+                escape(attachment["timestamp"]),
+                escape(attachment["commit"]) if attachment["commit"] else "",
+                link,
+            ]
+        )
     if not rows:
         return ""
     return (

@@ -1,9 +1,9 @@
 """Qualix engine (configuration format v3).
 
-    project, app = open_project(path, profiles)
-    ids = select(project, ["lib:*"], tags=["test"])
-    runner = Runner(project, app, open_sinks(project, app, run_id))
-    outcomes = runner.run(ids, RunOptions(jobs=4))
+project, app = open_project(path, profiles)
+ids = select(project, ["lib:*"], tags=["test"])
+runner = Runner(project, app, open_sinks(project, app, run_id))
+outcomes = runner.run(ids, RunOptions(jobs=4))
 """
 
 from pathlib import Path
@@ -24,8 +24,8 @@ from qualix.engine.config import (
 from qualix.engine.plugins import load_plugins
 from qualix.engine.run import (
     Reporter,
-    RunOptions,
     Runner,
+    RunOptions,
     check,
     new_run_id,
     open_sinks,
@@ -34,16 +34,18 @@ from qualix.engine.run import (
 )
 
 
-def open_project(path: Path, profiles: Sequence[str] = (),
-                 warn: Callable[[str], None] = lambda message: None
-                 ) -> Tuple[Project, QualixApp]:
+def open_project(
+    path: Path, profiles: Sequence[str] = (), warn: Callable[[str], None] = lambda message: None
+) -> Tuple[Project, QualixApp]:
     """Load the configuration, its plugins, and expand every task.
 
     A previous-format file (repository/subprojects) is converted in memory, with a warning."""
     if is_legacy(read_file(path)):
         spec = _legacy_spec(path, profiles)
-        warn(f"{path} uses the previous format and was converted in memory. Convert it once "
-             f"with: qualix migrate {path} -o {path.with_suffix('.yaml').name}")
+        warn(
+            f"{path} uses the previous format and was converted in memory. Convert it once "
+            f"with: qualix migrate {path} -o {path.with_suffix('.yaml').name}"
+        )
     else:
         spec = load_spec(path, profiles)
     app = load_plugins(spec.plugins, path.resolve().parent, spec.autoload_plugins)

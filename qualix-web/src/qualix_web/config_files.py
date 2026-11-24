@@ -36,8 +36,12 @@ def etag(content: bytes) -> str:
 
 
 class ConfigFiles:
-    def __init__(self, cli: QualixCLI, git_commit: bool = False,
-                 on_change: Optional[Callable[[Path, str], None]] = None) -> None:
+    def __init__(
+        self,
+        cli: QualixCLI,
+        git_commit: bool = False,
+        on_change: Optional[Callable[[Path, str], None]] = None,
+    ) -> None:
         self.cli = cli
         self.main = cli.config
         self.git_commit = git_commit
@@ -61,10 +65,14 @@ class ConfigFiles:
     def read(self, file: Optional[str] = None) -> Dict[str, Any]:
         path = self.resolve(file)
         content = path.read_bytes()
-        return {"file": str(path), "format": FORMATS.get(path.suffix.lower(), "yaml"),
-                "content": content.decode("utf-8"), "etag": etag(content),
-                "files": [str(p) for p in self.allowed()],
-                "writable": os.access(path, os.W_OK)}
+        return {
+            "file": str(path),
+            "format": FORMATS.get(path.suffix.lower(), "yaml"),
+            "content": content.decode("utf-8"),
+            "etag": etag(content),
+            "files": [str(p) for p in self.allowed()],
+            "writable": os.access(path, os.W_OK),
+        }
 
     # -- validation ---------------------------------------------------------------------------
     def validate(self, content: str, file: Optional[str] = None) -> Dict[str, Any]:
@@ -90,8 +98,14 @@ class ConfigFiles:
             _atomic_write(path, original)
 
     # -- changes ------------------------------------------------------------------------------
-    def save(self, content: str, expected_etag: Optional[str], file: Optional[str] = None,
-             user: str = "?", message: Optional[str] = None) -> Dict[str, Any]:
+    def save(
+        self,
+        content: str,
+        expected_etag: Optional[str],
+        file: Optional[str] = None,
+        user: str = "?",
+        message: Optional[str] = None,
+    ) -> Dict[str, Any]:
         path = self.resolve(file)
         with self._lock:
             current = path.read_bytes()
@@ -110,27 +124,53 @@ class ConfigFiles:
             self.on_change(path, new_etag)
         return {"etag": new_etag, "check": check}
 
-    def patch(self, node_path: Sequence[Any], value: Any, expected_etag: Optional[str],
-              file: Optional[str] = None, user: str = "?") -> Dict[str, Any]:
+    def patch(
+        self,
+        node_path: Sequence[Any],
+        value: Any,
+        expected_etag: Optional[str],
+        file: Optional[str] = None,
+        user: str = "?",
+    ) -> Dict[str, Any]:
         path = self.resolve(file)
         content = path.read_text(encoding="utf-8")
         updated = set_node(content, FORMATS.get(path.suffix.lower(), "yaml"), node_path, value)
-        result = self.save(updated, expected_etag, file, user,
-                           f"qualix-web: set {'.'.join(map(str, node_path))}")
+        result = self.save(
+            updated, expected_etag, file, user, f"qualix-web: set {'.'.join(map(str, node_path))}"
+        )
         result["content"] = updated
         return result
 
     def _commit(self, path: Path, user: str, message: Optional[str]) -> None:
         directory = path.parent
-        if subprocess.run(["git", "-C", str(directory), "rev-parse"],
-                          capture_output=True).returncode != 0:
+        if (
+            subprocess.run(
+                ["git", "-C", str(directory), "rev-parse"], capture_output=True
+            ).returncode
+            != 0
+        ):
             return
         subprocess.run(["git", "-C", str(directory), "add", "--", str(path)], capture_output=True)
-        subprocess.run(["git", "-C", str(directory), "-c", "user.name=qualix-web",
-                        "-c", "user.email=qualix-web@localhost", "commit", "-q", "-m",
-                        message or f"qualix-web: update {path.name}",
-                        "-m", f"Changed by {user} through qualix-web", "--", str(path)],
-                       capture_output=True)
+        subprocess.run(
+            [
+                "git",
+                "-C",
+                str(directory),
+                "-c",
+                "user.name=qualix-web",
+                "-c",
+                "user.email=qualix-web@localhost",
+                "commit",
+                "-q",
+                "-m",
+                message or f"qualix-web: update {path.name}",
+                "-m",
+                f"Changed by {user} through qualix-web",
+                "--",
+                str(path),
+            ],
+            capture_output=True,
+        )
 
 
 def _atomic_write(path: Path, data: bytes) -> None:
@@ -144,6 +184,7 @@ def _atomic_write(path: Path, data: bytes) -> None:
 
 
 # -- structured edits keeping comments and layout -------------------------------------------------
+
 
 def set_node(content: str, fmt: str, node_path: Sequence[Any], value: Any) -> str:
     """Set (or with ``None`` delete) one node; the rest of the document is unchanged."""
@@ -184,8 +225,9 @@ def keep_layout(original: str, rendered: str) -> str:
         return " " * indent + re.sub(r"\s+", " ", line.strip())
 
     before, after = original.splitlines(keepends=True), rendered.splitlines(keepends=True)
-    matcher = difflib.SequenceMatcher(a=[key(l) for l in before], b=[key(l) for l in after],
-                                      autojunk=False)
+    matcher = difflib.SequenceMatcher(
+        a=[key(line) for line in before], b=[key(line) for line in after], autojunk=False
+    )
     result: List[str] = []
     for tag, i1, i2, j1, j2 in matcher.get_opcodes():
         result.extend(before[i1:i2] if tag == "equal" else after[j1:j2])
@@ -201,8 +243,11 @@ def _apply(document: Any, node_path: Sequence[Any], value: Any) -> None:
         if isinstance(target, list):
             target = target[int(key)]
             continue
-        if key not in target or not hasattr(target[key], "__getitem__") or isinstance(
-                target[key], str):
+        if (
+            key not in target
+            or not hasattr(target[key], "__getitem__")
+            or isinstance(target[key], str)
+        ):
             target[key] = {}
         target = target[key]
     last = node_path[-1]

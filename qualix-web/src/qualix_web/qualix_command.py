@@ -35,8 +35,13 @@ class QualixCLI:
 
     def call(self, *args: str, accept: Sequence[int] = (0,)) -> Dict[str, Any]:
         try:
-            result = subprocess.run(self.args(*args), capture_output=True, text=True,
-                                    timeout=self.timeout, cwd=self.config.parent)
+            result = subprocess.run(
+                self.args(*args),
+                capture_output=True,
+                text=True,
+                timeout=self.timeout,
+                cwd=self.config.parent,
+            )
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise CLIError(f"qualix {' '.join(args)}: {exc}") from exc
         try:
@@ -44,18 +49,25 @@ class QualixCLI:
         except ValueError:
             raise CLIError(
                 f"qualix {' '.join(args)} exited with {result.returncode} without JSON output",
-                result.returncode, result.stderr[-4000:]) from None
+                result.returncode,
+                result.stderr[-4000:],
+            ) from None
         version = document.get("protocol_version")
         if version is not None and version not in SUPPORTED_PROTOCOLS:
-            raise CLIError(f"qualix speaks protocol {version}; qualix-web supports "
-                           f"{', '.join(map(str, SUPPORTED_PROTOCOLS))}")
+            raise CLIError(
+                f"qualix speaks protocol {version}; qualix-web supports "
+                f"{', '.join(map(str, SUPPORTED_PROTOCOLS))}"
+            )
         if result.returncode not in accept and document.get("kind") != "error":
-            raise CLIError(f"qualix {' '.join(args)} failed ({result.returncode})",
-                           result.returncode, result.stderr[-4000:])
+            raise CLIError(
+                f"qualix {' '.join(args)} failed ({result.returncode})",
+                result.returncode,
+                result.stderr[-4000:],
+            )
         return document
 
     def _signature(self) -> Tuple:
-        signature = []
+        signature: List[Tuple[str, Optional[int], Optional[int]]] = []
         for path in [*self._files, self.config.parent / ".env"]:
             try:
                 stat = path.stat()
@@ -98,14 +110,21 @@ class QualixCLI:
     def check_file(self, path: Path) -> Dict[str, Any]:
         """Check another configuration file (a candidate being edited); never cached."""
         try:
-            result = subprocess.run([*self.command, "check", "--format", "json", "-c", str(path)],
-                                    capture_output=True, text=True, timeout=self.timeout,
-                                    cwd=path.parent)
+            result = subprocess.run(
+                [*self.command, "check", "--format", "json", "-c", str(path)],
+                capture_output=True,
+                text=True,
+                timeout=self.timeout,
+                cwd=path.parent,
+            )
             return json.loads(result.stdout)
         except (OSError, subprocess.TimeoutExpired, ValueError) as exc:
-            return {"kind": "error", "valid": False,
-                    "errors": [{"location": None, "message": f"qualix check failed: {exc}"}],
-                    "warnings": []}
+            return {
+                "kind": "error",
+                "valid": False,
+                "errors": [{"location": None, "message": f"qualix check failed: {exc}"}],
+                "warnings": [],
+            }
 
     def plugins(self) -> Dict[str, Any]:
         return self.cached("plugins", "--format", "json")
@@ -116,8 +135,13 @@ class QualixCLI:
             hit = self._cache.get(key)
             if hit and hit[0] == self._signature():
                 return hit[1]
-        result = subprocess.run(self.args("schema"), capture_output=True, text=True,
-                                timeout=self.timeout, cwd=self.config.parent)
+        result = subprocess.run(
+            self.args("schema"),
+            capture_output=True,
+            text=True,
+            timeout=self.timeout,
+            cwd=self.config.parent,
+        )
         try:
             document = json.loads(result.stdout)
         except ValueError:
@@ -129,11 +153,24 @@ class QualixCLI:
     def plan(self, run_args: Sequence[str], selectors: Sequence[str]) -> Dict[str, Any]:
         """``qualix run --dry-run --format jsonl``: the plan document, or CLIError with the
         reasons (sent as protocol messages)."""
-        command = [*self.command, *run_args, "--dry-run", "--format", "jsonl",
-                   "-c", str(self.config), *(["--", *selectors] if selectors else [])]
+        command = [
+            *self.command,
+            *run_args,
+            "--dry-run",
+            "--format",
+            "jsonl",
+            "-c",
+            str(self.config),
+            *(["--", *selectors] if selectors else []),
+        ]
         try:
-            result = subprocess.run(command, capture_output=True, text=True,
-                                    timeout=self.timeout, cwd=self.config.parent)
+            result = subprocess.run(
+                command,
+                capture_output=True,
+                text=True,
+                timeout=self.timeout,
+                cwd=self.config.parent,
+            )
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise CLIError(f"qualix run --dry-run: {exc}") from exc
         text = result.stdout.strip()
@@ -151,12 +188,16 @@ class QualixCLI:
                 continue
             if message.get("type") == "message":
                 reasons.append(message.get("text", ""))
-        raise CLIError("\n".join(reasons) or "the plan could not be computed",
-                       result.returncode, result.stderr[-4000:])
+        raise CLIError(
+            "\n".join(reasons) or "the plan could not be computed",
+            result.returncode,
+            result.stderr[-4000:],
+        )
 
     def version(self) -> str:
-        result = subprocess.run([*self.command, "--version"], capture_output=True, text=True,
-                                timeout=30)
+        result = subprocess.run(
+            [*self.command, "--version"], capture_output=True, text=True, timeout=30
+        )
         return result.stdout.strip().split()[-1] if result.returncode == 0 else "unknown"
 
 

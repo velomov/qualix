@@ -207,18 +207,24 @@ from qualix.api.records import STATIC_ANALYSIS, make_finding, make_run
 
 
 class ClangTidyParser(FindingsParser):
-    name = "clang-tidy"                       # parse: {with: clang-tidy, files: ...}
+    name = "clang-tidy"  # parse: {with: clang-tidy, files: ...}
     default_files = ["clang-tidy.txt"]
 
     def parse_report(self, path, options):
         records = [make_run(STATIC_ANALYSIS, "clang-tidy", version, path)]
-        for diagnostic in read_clang_tidy(path):          # tool-specific parsing
-            records.append(make_finding(
-                "clang-tidy", diagnostic.check, diagnostic.message,
-                tool_severity=diagnostic.level,           # error / warning / note
-                file=diagnostic.file, line=diagnostic.line, column=diagnostic.column,
-                category=diagnostic.check.split("-", 1)[0],
-            ))
+        for diagnostic in read_clang_tidy(path):  # tool-specific parsing
+            records.append(
+                make_finding(
+                    "clang-tidy",
+                    diagnostic.check,
+                    diagnostic.message,
+                    tool_severity=diagnostic.level,  # error / warning / note
+                    file=diagnostic.file,
+                    line=diagnostic.line,
+                    column=diagnostic.column,
+                    category=diagnostic.check.split("-", 1)[0],
+                )
+            )
         return records
 
 

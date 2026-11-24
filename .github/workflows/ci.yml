@@ -1,0 +1,254 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  FORCE_COLOR: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  # Linter versions, pinned so a new release never breaks the build unannounced
+  # (Dependabot does not update these: bump them on purpose, with the fixes they ask for).
+  RUFF_VERSION: "0.17.6"
+  MYPY_VERSION: "2.4.1"
+
+jobs:
+  lint:
+    name: Lint and format (ruff)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install "ruff==${RUFF_VERSION}"
+      - name: ruff check
+        run: ruff check --output-format=github .
+      - name: ruff format
+        run: ruff format --check --diff .
+
+  typecheck:
+    name: Types (mypy)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: "**/pyproject.toml"
+      - run: make install && pip install "mypy==${MYPY_VERSION}" types-PyYAML
+      - run: make typecheck
+
+  test-core:
+    name: qualix-core (Python ${{ matrix.python }})
+    # Python 3.9 is end-of-life: actions/setup-python has no build of it for Ubuntu 26.04
+    runs-on: ${{ matrix.python == '3.9' && 'ubuntu-24.04' || 'ubuntu-latest' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14"]
+    # Real databases for the history store tests (SQLite always runs)
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: qualix
+          POSTGRES_PASSWORD: qualix
+          POSTGRES_DB: qualix
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U qualix" --health-interval 5s --health-timeout 5s
+          --health-retries 10
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_USER: qualix
+          MARIADB_PASSWORD: qualix
+          MARIADB_DATABASE: qualix
+          MARIADB_ROOT_PASSWORD: qualix-root
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized" --health-interval 5s
+          --health-timeout 5s --health-retries 20
+    env:
+      POSTGRES_HOST: 127.0.0.1
+      QUALIX_TEST_POSTGRES_URL: postgresql+psycopg://qualix:qualix@127.0.0.1:5432/qualix
+      QUALIX_TEST_MARIADB_URL: mysql+pymysql://qualix:qualix@127.0.0.1:3306/qualix
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: "**/pyproject.toml"
+      - run: make install
+      - name: Tests (unit, integration, PostgreSQL and MariaDB)
+        working-directory: qualix-core
+        run: >-
+          python -m pytest -q -ra --junitxml=../reports/core-junit.xml
+          --cov=qualix --cov=qualix_junit --cov=qualix_gcov --cov=qualix_cppcheck
+          --cov=qualix_lizard --cov=qualix_gcc --cov=qualix_graphviz --cov=qualix_confluence
+          --cov-report=xml:../reports/core-coverage.xml --cov-report=term
+      - name: No test skipped for lack of a database
+        working-directory: qualix-core
+        run: python -m pytest -q -m external -ra 2>&1 | tee external.txt && ! grep -q SKIPPED external.txt
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: core-reports-py${{ matrix.python }}
+          path: reports/
+          retention-days: 14
+
+  test-cli:
+    name: qualix CLI (Python ${{ matrix.python }})
+    # Python 3.9 is end-of-life: actions/setup-python has no build of it for Ubuntu 26.04
+    runs-on: ${{ matrix.python == '3.9' && 'ubuntu-24.04' || 'ubuntu-latest' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.9", "3.12", "3.14"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: "**/pyproject.toml"
+      - run: make install
+      - name: Tests
+        working-directory: qualix-cli
+        run: python -m pytest -q -ra --junitxml=../reports/cli-junit.xml
+      - name: Smoke test on the demo project (the tool checking itself)
+        run: |
+          qualix --version
+          qualix check -c qualix-web/demo/qualix.yaml
+          qualix graph -c qualix-web/demo/qualix.yaml -f mermaid > /dev/null
+          qualix run core crypto -c qualix-web/demo/qualix.yaml -j 4 --no-sinks
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: cli-reports-py${{ matrix.python }}
+          path: reports/
+          retention-days: 14
+
+  test-web:
+    name: qualix-web backend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: "**/pyproject.toml"
+      - run: make install
+      - name: Tests
+        working-directory: qualix-web
+        run: python -m pytest -q -ra --junitxml=../reports/web-junit.xml
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: web-reports
+          path: reports/
+          retention-days: 14
+
+  frontend:
+    name: qualix-web frontend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: qualix-web/frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: qualix-web/frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run test
+      - run: npm run build
+
+  packages:
+    name: Build packages
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install build twine
+      - name: Versions are aligned
+        run: python dev/check_versions.py
+      - name: Build sdists and wheels
+        run: |
+          for package in qualix-core qualix-plugins/* qualix-cli qualix-web; do
+            python -m build --outdir dist "$package"
+          done
+      - name: Check the metadata PyPI will show
+        run: twine check --strict dist/*
+      - uses: actions/upload-artifact@v7
+        with:
+          name: python-packages
+          path: dist/
+          retention-days: 14
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - name: Build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: qualix-web/Dockerfile
+          tags: qualix-web:ci
+          load: true
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Start it with the demo project and check it answers
+        run: |
+          mkdir -p /tmp/workspace && cp -r qualix-web/demo/. /tmp/workspace/
+          chmod -R a+rwX /tmp/workspace
+          docker run -d --name qualix-web -p 8080:8080 -v /tmp/workspace:/work \
+            -e QUALIX_WEB_ADMIN_PASSWORD=ci-password qualix-web:ci
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:8080/readyz && break
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:8080/readyz
+          docker exec qualix-web qualix --version
+      - name: Container logs
+        if: always()
+        run: docker logs qualix-web || true
+
+  # The single status to require in the branch protection rules
+  ci-ok:
+    name: CI passed
+    if: always()
+    needs: [lint, typecheck, test-core, test-cli, test-web, frontend, packages, docker]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every job succeeded
+        run: |
+          echo '${{ toJSON(needs) }}' | python3 -c "
+          import json, sys
+          failed = {name: job['result'] for name, job in json.load(sys.stdin).items()
+                    if job['result'] != 'success'}
+          print('failed:', failed or 'none')
+          sys.exit(1 if failed else 0)"

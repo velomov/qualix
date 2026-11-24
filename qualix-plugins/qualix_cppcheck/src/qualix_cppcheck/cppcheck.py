@@ -26,18 +26,20 @@ def parse_cppcheck_xml(path: str) -> List[Dict[str, Any]]:
         # cppcheck writes the call stack primary-location first.
         location = error.find("location")
         severity = error.get("severity")
-        records.append(make_finding(
-            tool="cppcheck",
-            rule_id=error.get("id") or "unknown",
-            message=error.get("msg") or error.get("verbose") or "",
-            tool_severity=severity,
-            category=severity,
-            file=location.get("file") if location is not None else error.get("file0"),
-            line=location.get("line") if location is not None else None,
-            column=location.get("column") if location is not None else None,
-            symbol=error.findtext("symbol"),
-            cwe=error.get("cwe"),
-        ))
+        records.append(
+            make_finding(
+                tool="cppcheck",
+                rule_id=error.get("id") or "unknown",
+                message=error.get("msg") or error.get("verbose") or "",
+                tool_severity=severity,
+                category=severity,
+                file=location.get("file") if location is not None else error.get("file0"),
+                line=location.get("line") if location is not None else None,
+                column=location.get("column") if location is not None else None,
+                symbol=error.findtext("symbol"),
+                cwe=error.get("cwe"),
+            )
+        )
     return records
 
 
@@ -50,8 +52,13 @@ class CppcheckParser(FindingsParser):
     category = "analysis"
     icon = "bug"
     docs_url = "https://cppcheck.sourceforge.io/manual.html"
-    examples = [{"with": "cppcheck", "files": "${out}/cppcheck.xml",
-                 "exclude_rules": ["missingIncludeSystem"]}]
+    examples = [
+        {
+            "with": "cppcheck",
+            "files": "${out}/cppcheck.xml",
+            "exclude_rules": ["missingIncludeSystem"],
+        }
+    ]
     default_files = ["cppcheck.xml"]
 
     def parse_report(self, path: str, options) -> List[Dict[str, Any]]:

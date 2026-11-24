@@ -61,7 +61,7 @@ from typing import Any, Dict, Iterable, List, Optional, Union
 from sqlalchemy import JSON, URL, Column, DateTime, Index, create_engine, inspect, make_url, text
 from sqlalchemy.dialects import mysql
 from sqlalchemy.engine import Engine
-from sqlmodel import Field, Session, SQLModel, select
+from sqlmodel import Field, Session, SQLModel, col, select
 
 SCHEMA_VERSION = "2.0"
 
@@ -124,7 +124,7 @@ class ReportEventRow(SQLModel, table=True):
     payload: Dict[str, Any] = Field(sa_column=Column(JSON, nullable=False))
 
     @classmethod
-    def from_event(cls, event: Dict[str, Any]) -> "ReportEventRow":
+    def from_event(cls, event: Dict[str, Any]) -> ReportEventRow:
         stamp = _utc(event["timestamp"])
         data = event.get("data") or {}
         tests = data.get("tests") or {}
@@ -180,7 +180,7 @@ class ReportTestCaseRow(SQLModel, table=True):
     duration_sec: Optional[float] = None
 
     @classmethod
-    def from_event(cls, event: Dict[str, Any]) -> List["ReportTestCaseRow"]:
+    def from_event(cls, event: Dict[str, Any]) -> List[ReportTestCaseRow]:
         """Rows for every test case in the event; none for other report types or older events
         written before per-test entries existed."""
         if event.get("report_type") != "unit_test":
@@ -189,14 +189,16 @@ class ReportTestCaseRow(SQLModel, table=True):
         for suite in (event.get("data") or {}).get("suites") or []:
             for case in suite.get("testcases") or []:
                 duration = case.get("duration_sec")
-                rows.append(cls(
-                    event_id=event["event_id"],
-                    suite=_clip(suite.get("name"), 255),
-                    name=_clip(case.get("name"), 1024),
-                    classname=_clip(case.get("classname"), 1024),
-                    status=_clip(case.get("status"), 32) or None,
-                    duration_sec=float(duration) if duration is not None else None,
-                ))
+                rows.append(
+                    cls(
+                        event_id=event["event_id"],
+                        suite=_clip(suite.get("name"), 255),
+                        name=_clip(case.get("name"), 1024),
+                        classname=_clip(case.get("classname"), 1024),
+                        status=_clip(case.get("status"), 32) or None,
+                        duration_sec=float(duration) if duration is not None else None,
+                    )
+                )
         return rows
 
 
@@ -230,7 +232,7 @@ class ReportFindingRow(SQLModel, table=True):
     fingerprint: Optional[str] = Field(default=None, max_length=64)
 
     @classmethod
-    def from_event(cls, event: Dict[str, Any]) -> List["ReportFindingRow"]:
+    def from_event(cls, event: Dict[str, Any]) -> List[ReportFindingRow]:
         if event.get("report_type") != "static_analysis":
             return []
         return [
@@ -277,7 +279,7 @@ class ReportCodeMetricRow(SQLModel, table=True):
     over_threshold: bool = False
 
     @classmethod
-    def from_event(cls, event: Dict[str, Any]) -> List["ReportCodeMetricRow"]:
+    def from_event(cls, event: Dict[str, Any]) -> List[ReportCodeMetricRow]:
         if event.get("report_type") != "complexity":
             return []
         data = event.get("data") or {}
@@ -324,27 +326,29 @@ class ReportCoverageRow(SQLModel, table=True):
     functions_covered: Optional[int] = None
 
     @classmethod
-    def from_event(cls, event: Dict[str, Any]) -> List["ReportCoverageRow"]:
+    def from_event(cls, event: Dict[str, Any]) -> List[ReportCoverageRow]:
         if event.get("report_type") != "coverage":
             return []
         data = event.get("data") or {}
         rows = []
         for kind, items in (("file", data.get("files")), ("function", data.get("functions"))):
             for item in items or []:
-                rows.append(cls(
-                    event_id=event["event_id"],
-                    entity_kind=kind,
-                    file=_clip(item.get("file"), 1024),
-                    name=_clip(item.get("name"), 1024) or None,
-                    start_line=_int(item.get("start_line")),
-                    execution_count=_int(item.get("execution_count")),
-                    lines_total=_int(item.get("lines_total")),
-                    lines_covered=_int(item.get("lines_covered")),
-                    branches_total=_int(item.get("branches_total")),
-                    branches_covered=_int(item.get("branches_covered")),
-                    functions_total=_int(item.get("functions_total")),
-                    functions_covered=_int(item.get("functions_covered")),
-                ))
+                rows.append(
+                    cls(
+                        event_id=event["event_id"],
+                        entity_kind=kind,
+                        file=_clip(item.get("file"), 1024),
+                        name=_clip(item.get("name"), 1024) or None,
+                        start_line=_int(item.get("start_line")),
+                        execution_count=_int(item.get("execution_count")),
+                        lines_total=_int(item.get("lines_total")),
+                        lines_covered=_int(item.get("lines_covered")),
+                        branches_total=_int(item.get("branches_total")),
+                        branches_covered=_int(item.get("branches_covered")),
+                        functions_total=_int(item.get("functions_total")),
+                        functions_covered=_int(item.get("functions_covered")),
+                    )
+                )
         return rows
 
 
@@ -374,7 +378,7 @@ class ReportBuildDiagnosticRow(SQLModel, table=True):
     fingerprint: Optional[str] = Field(default=None, max_length=64)
 
     @classmethod
-    def from_event(cls, event: Dict[str, Any]) -> List["ReportBuildDiagnosticRow"]:
+    def from_event(cls, event: Dict[str, Any]) -> List[ReportBuildDiagnosticRow]:
         if event.get("report_type") != "build_diagnostics":
             return []
         return [
@@ -412,7 +416,7 @@ class ReportDependencyNodeRow(SQLModel, table=True):
     fan_out: int = 0
 
     @classmethod
-    def from_event(cls, event: Dict[str, Any]) -> List["ReportDependencyNodeRow"]:
+    def from_event(cls, event: Dict[str, Any]) -> List[ReportDependencyNodeRow]:
         if event.get("report_type") != "dependencies":
             return []
         return [
@@ -444,7 +448,7 @@ class ReportDependencyEdgeRow(SQLModel, table=True):
     tool_scope: Optional[str] = Field(default=None, max_length=64)
 
     @classmethod
-    def from_event(cls, event: Dict[str, Any]) -> List["ReportDependencyEdgeRow"]:
+    def from_event(cls, event: Dict[str, Any]) -> List[ReportDependencyEdgeRow]:
         if event.get("report_type") != "dependencies":
             return []
         return [
@@ -489,7 +493,7 @@ class ReportMetricRow(SQLModel, table=True):
     subject: Optional[str] = Field(default=None, max_length=1024)
 
     @classmethod
-    def from_event(cls, event: Dict[str, Any]) -> List["ReportMetricRow"]:
+    def from_event(cls, event: Dict[str, Any]) -> List[ReportMetricRow]:
         if event.get("report_type") == "blocked":
             return []
         metrics = event.get("metrics")
@@ -501,15 +505,21 @@ class ReportMetricRow(SQLModel, table=True):
                 value = float(metric["value"])
             except (KeyError, TypeError, ValueError):
                 continue
-            rows.append(cls(event_id=event["event_id"], name=_clip(metric.get("name"), 255),
-                            value=value,
-                            subject=_clip(metric.get("subject"), 1024) or None))
+            rows.append(
+                cls(
+                    event_id=event["event_id"],
+                    name=_clip(metric.get("name"), 255),
+                    value=value,
+                    subject=_clip(metric.get("subject"), 1024) or None,
+                )
+            )
         return rows
 
 
 # Detail tables projected from each event's payload (inserted after its report_events row), and
 # the report type whose events feed each one (None: every type but blocked).
-DETAIL_REPORT_TYPES = {
+# (Typed Any: SQLModel table classes gain __table__, columns and from_event dynamically.)
+DETAIL_REPORT_TYPES: Dict[Any, Optional[str]] = {
     ReportMetricRow: None,
     ReportTestCaseRow: "unit_test",
     ReportFindingRow: "static_analysis",
@@ -729,7 +739,7 @@ _METRIC_TOTALS = """
     FROM report_code_metrics GROUP BY event_id
 """
 
-_ANALYSIS_EVENTS = f"""
+_ANALYSIS_EVENTS = """
     SELECT e.event_id, e.reported_at, e.report_day, e.project, e.component, e.module,
            e.report_type, e.tool,
            CASE WHEN e.report_type = 'static_analysis' THEN COALESCE(f.findings_total, 0) END AS findings_total,
@@ -875,6 +885,7 @@ JOIN report_events e ON e.event_id = c.event_id
 #   function_key  = file_key|function|start_line        function_id = project|component|file|function
 # The *_id columns are stable across days (for trends); the *_key columns identify one snapshot row.
 
+
 def _key(dialect: str, *parts: str) -> str:
     """Portable string key: CONCAT_WS on MariaDB/MySQL/PostgreSQL, || on SQLite (no CONCAT_WS
     before 3.44)."""
@@ -905,7 +916,9 @@ _LATEST_ANALYSIS = _latest("static_analysis", "complexity")
 _LATEST_COVERAGE = _latest("coverage")
 
 _COVERAGE_COLUMNS = (
-    "coverage_lines_total", "coverage_lines_covered", "coverage_branches_total",
+    "coverage_lines_total",
+    "coverage_lines_covered",
+    "coverage_branches_total",
     "coverage_branches_covered",
 )
 
@@ -913,14 +926,17 @@ _COVERAGE_COLUMNS = (
 def _coverage_columns(t: str, functions: bool = False) -> str:
     """Coverage totals and percentages of source ``t`` (appended after existing view columns)."""
     columns = [
-        f"{t}.coverage_lines_total", f"{t}.coverage_lines_covered",
+        f"{t}.coverage_lines_total",
+        f"{t}.coverage_lines_covered",
         f"{_pct(t + '.coverage_lines_covered', t + '.coverage_lines_total')} AS line_coverage_pct",
-        f"{t}.coverage_branches_total", f"{t}.coverage_branches_covered",
+        f"{t}.coverage_branches_total",
+        f"{t}.coverage_branches_covered",
         f"{_pct(t + '.coverage_branches_covered', t + '.coverage_branches_total')} AS branch_coverage_pct",
     ]
     if functions:
         columns += [
-            f"{t}.coverage_functions_total", f"{t}.coverage_functions_covered",
+            f"{t}.coverage_functions_total",
+            f"{t}.coverage_functions_covered",
             f"{_pct(t + '.coverage_functions_covered', t + '.coverage_functions_total')}"
             " AS function_coverage_pct",
         ]
@@ -930,8 +946,10 @@ def _coverage_columns(t: str, functions: bool = False) -> str:
 def _crap(ccn: str, t: str) -> str:
     """CRAP score (Change Risk Anti-Patterns): ccn^2 * (1 - coverage)^3 + ccn, line coverage."""
     uncovered = f"(1 - 1E0 * {t}.coverage_lines_covered / {t}.coverage_lines_total)"
-    return (f"CASE WHEN {ccn} IS NOT NULL AND {t}.coverage_lines_total > 0 "
-            f"THEN {ccn} * {ccn} * {uncovered} * {uncovered} * {uncovered} + {ccn} END")
+    return (
+        f"CASE WHEN {ccn} IS NOT NULL AND {t}.coverage_lines_total > 0 "
+        f"THEN {ccn} * {ccn} * {uncovered} * {uncovered} * {uncovered} + {ccn} END"
+    )
 
 
 _COVERAGE_FUNCTIONS = """
@@ -943,7 +961,9 @@ _COVERAGE_FUNCTIONS = """
 """
 
 # Components/days with a static-analysis result: findings are 0 there, NULL (not measured) elsewhere.
-_STATIC_DAYS = "SELECT DISTINCT project, component, report_day FROM le WHERE report_type = 'static_analysis'"
+_STATIC_DAYS = (
+    "SELECT DISTINCT project, component, report_day FROM le WHERE report_type = 'static_analysis'"
+)
 
 _DAY_JOIN = "{a}.project = {b}.project AND {a}.component = {b}.component AND {a}.report_day = {b}.report_day"
 
@@ -1047,12 +1067,21 @@ LEFT JOIN sa ON {_DAY_JOIN.format(a="sa", b="k")}
 
 
 def _function_id(dialect: str, t: str) -> str:
-    return _key(dialect, f"{t}.project", f"{t}.component", f"{t}.file", f"COALESCE({t}.long_name, {t}.name)")
+    return _key(
+        dialect, f"{t}.project", f"{t}.component", f"{t}.file", f"COALESCE({t}.long_name, {t}.name)"
+    )
 
 
 def _function_key(dialect: str, t: str) -> str:
-    return _key(dialect, f"{t}.project", f"{t}.component", f"{t}.report_day", f"{t}.file",
-                f"COALESCE({t}.long_name, {t}.name)", f"{t}.start_line")
+    return _key(
+        dialect,
+        f"{t}.project",
+        f"{t}.component",
+        f"{t}.report_day",
+        f"{t}.file",
+        f"COALESCE({t}.long_name, {t}.name)",
+        f"{t}.start_line",
+    )
 
 
 def _function_view(dialect: str) -> str:
@@ -1211,7 +1240,9 @@ class JsonReportStore(ReportStore):
 
     def append(self, event: Dict[str, Any]) -> None:
         payload = self._read() or {
-            "schema_version": SCHEMA_VERSION, "project": event["project"], "reports": [],
+            "schema_version": SCHEMA_VERSION,
+            "project": event["project"],
+            "reports": [],
         }
         for existing in payload["reports"]:
             if existing.get("event_id") == event["event_id"]:
@@ -1221,7 +1252,9 @@ class JsonReportStore(ReportStore):
         payload["reports"].append(event)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         # Atomic replace: a crash mid-write leaves the previous file intact.
-        handle, temporary = tempfile.mkstemp(dir=self.path.parent, prefix=self.path.name, suffix=".tmp")
+        handle, temporary = tempfile.mkstemp(
+            dir=self.path.parent, prefix=self.path.name, suffix=".tmp"
+        )
         try:
             with os.fdopen(handle, "w", encoding="utf-8") as stream:
                 json.dump(payload, stream, indent=2)
@@ -1243,7 +1276,9 @@ class SqlReportStore(ReportStore):
     """SQLModel-backed store; creates the table and views on first use."""
 
     def __init__(
-        self, url: Union[str, URL], raw_reports_root: Optional[str] = None,
+        self,
+        url: Union[str, URL],
+        raw_reports_root: Optional[str] = None,
         engine: Optional[Engine] = None,
     ):
         url = make_url(url)
@@ -1264,9 +1299,12 @@ class SqlReportStore(ReportStore):
 
     def create_schema(self) -> None:
         inspector = inspect(self.engine)
-        new_detail_tables = [row for row in DETAIL_ROWS if not inspector.has_table(row.__tablename__)]
+        new_detail_tables = [
+            row for row in DETAIL_ROWS if not inspector.has_table(row.__tablename__)
+        ]
+        names = [ReportEventRow.__tablename__] + [row.__tablename__ for row in DETAIL_ROWS]
         SQLModel.metadata.create_all(
-            self.engine, tables=[ReportEventRow.__table__] + [row.__table__ for row in DETAIL_ROWS]
+            self.engine, tables=[SQLModel.metadata.tables[name] for name in names]
         )
         dialect = self.engine.dialect.name
         with self.engine.begin() as connection:
@@ -1279,17 +1317,19 @@ class SqlReportStore(ReportStore):
         for row_class in new_detail_tables:
             self._backfill(row_class)
 
-    def _backfill(self, row_class: type) -> None:
+    def _backfill(self, row_class: Any) -> None:
         """Fill a detail table from events stored before it existed (only events whose payload
         carries the matching entries produce rows)."""
         with Session(self.engine) as session:
             already = select(row_class.event_id)
             events = session.exec(
                 select(ReportEventRow)
-                .where(ReportEventRow.report_type == DETAIL_REPORT_TYPES[row_class]
-                       if DETAIL_REPORT_TYPES[row_class] is not None
-                       else ReportEventRow.report_type != "blocked")
-                .where(ReportEventRow.event_id.not_in(already))
+                .where(
+                    ReportEventRow.report_type == DETAIL_REPORT_TYPES[row_class]
+                    if DETAIL_REPORT_TYPES[row_class] is not None
+                    else ReportEventRow.report_type != "blocked"
+                )
+                .where(col(ReportEventRow.event_id).not_in(already))
             ).all()
             for row in events:
                 session.add_all(row_class.from_event(row.payload))
@@ -1307,7 +1347,9 @@ class SqlReportStore(ReportStore):
                 existing = session.get(ReportEventRow, event["event_id"])
                 if existing is not None:
                     if existing.payload != event:
-                        raise ReportStoreError(f"Conflicting duplicate event_id: {event['event_id']}")
+                        raise ReportStoreError(
+                            f"Conflicting duplicate event_id: {event['event_id']}"
+                        )
                     continue
                 session.add(ReportEventRow.from_event(event))
                 session.flush()  # parent row first: the detail tables reference it
@@ -1323,7 +1365,7 @@ class SqlReportStore(ReportStore):
             rows = session.exec(
                 select(ReportEventRow)
                 .where(ReportEventRow.project == project)
-                .order_by(ReportEventRow.reported_at, ReportEventRow.event_id)
+                .order_by(col(ReportEventRow.reported_at), col(ReportEventRow.event_id))
             ).all()
             return [row.payload for row in rows]
 

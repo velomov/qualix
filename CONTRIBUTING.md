@@ -14,13 +14,37 @@ make frontend                               # optional: build the web UI
 (`qualix==0.3.*` needs `qualix-core==0.3.*`), and pip resolves those from the local folders
 only when they are installed together.
 
-Tools: black and isort (formatting), flake8 (lint), mypy (types), pytest (tests).
+Tools: ruff (lint and formatting, configured in `ruff.toml`), mypy (types, `mypy.ini`),
+pytest (tests), pre-commit (git hooks).
 
 ```bash
-make format          # black + isort
-make lint            # flake8 + mypy
+make hooks           # once: run ruff and the file checks on every commit
+make format          # ruff: fix what can be fixed, then format
+make lint            # ruff: lint and formatting check, changes nothing
+make typecheck       # mypy on every package
 make test            # every suite: core, cli, web, frontend
+make check           # everything CI checks: lint, types, versions, all tests
 ```
+
+## Continuous integration
+
+GitHub Actions runs `.github/workflows/ci.yml` on every pull request and every push to `main`:
+
+| Job | Checks |
+|-----|--------|
+| Lint and format | `ruff check`, `ruff format --check` |
+| Types | `mypy` on every package |
+| qualix-core | tests on Python 3.9 to 3.14, with real PostgreSQL and MariaDB services |
+| qualix CLI | tests on Python 3.9, 3.12 and 3.14, then the demo project runs through the `qualix` command |
+| qualix-web backend / frontend | pytest; TypeScript typecheck, ESLint, Vitest, production build |
+| Build packages | versions aligned (`dev/check_versions.py`), wheels and sdists build, `twine check` |
+| Docker image | the image builds, starts on the demo project and answers `/readyz` |
+| CI passed | succeeds only when every job above did: the one check to require on `main` |
+
+`ruff` and `mypy` versions are pinned in the workflow (`RUFF_VERSION`, `MYPY_VERSION`) and in
+`.pre-commit-config.yaml`; upgrade them together, on purpose. `.github/workflows/security.yml`
+audits the Python and npm dependencies for known vulnerabilities every Monday (or on demand),
+and Dependabot proposes dependency and action updates weekly.
 
 ## Repository layout
 
@@ -99,11 +123,13 @@ against a real server only when `QUALIX_TEST_POSTGRES_URL` / `QUALIX_TEST_MARIAD
 
 ```python
 def test_junit_task(workspace):
-    path = workspace.config({
-        "plugins": ["qualix_junit"],
-        "sinks": {"history": {"use": "store", "target": "history.json"}},
-        "tasks": {"test": {"parse": {"with": "junit", "files": "junit.xml"}}},
-    })
+    path = workspace.config(
+        {
+            "plugins": ["qualix_junit"],
+            "sinks": {"history": {"use": "store", "target": "history.json"}},
+            "tasks": {"test": {"parse": {"with": "junit", "files": "junit.xml"}}},
+        }
+    )
     # ... write junit.xml under the workspace ...
     project, outcomes, runner = workspace.run(path)
     assert outcomes["test"].status == "success"
@@ -141,20 +167,15 @@ in `docs/source/`. When you change an option, update the extension README and ru
 
 1. Create a feature branch: `git checkout -b feature/my-feature`
 2. Make changes with tests
-3. Run the checks:
-   ```bash
-   black src/qualix tests
-   isort src/qualix tests
-   flake8 src/qualix tests
-   mypy src/qualix
-   pytest -m "not external"
-   ```
-4. Submit a pull request with a description
+3. Run the checks: `make format && make check` (what CI runs)
+4. Submit a pull request with a description; every CI job must pass
 
 ## Code style
 
 Follow PEP 8 with:
-- Line length: 100 characters (black and isort are configured for it)
+- Line length: 100 characters (enforced by ruff)
+- `Optional[X]` / `List[X]` rather than `X | None` / `list[X]`: Python 3.9 is supported and
+  pydantic evaluates annotations at runtime
 - Type hints for all functions
 - Docstrings for modules, classes and public functions
 

@@ -20,18 +20,20 @@ works whatever produced the report.
 ```python
 # tools/eslint_parser.py  (listed in the config: plugins: [tools/eslint_parser.py])
 import json
+from typing import Optional
+
 from pydantic import Field
 from qualix.api import Options, Parser
-from qualix.reports.analysis import STATIC_ANALYSIS, finalize_findings, make_finding, make_run
+from qualix.api.records import STATIC_ANALYSIS, finalize_findings, make_finding, make_run
 
 
-class EslintOptions(Options):          # validated; unknown keys are errors
-    source_root: str | None = Field(default=None, description="Paths stored relative to it")
+class EslintOptions(Options):  # validated; unknown keys are errors
+    source_root: Optional[str] = Field(default=None, description="Paths stored relative to it")
 
 
 class EslintParser(Parser):
-    name = "eslint"                    # parse = { with = "eslint", files = "..." }
-    report_type = STATIC_ANALYSIS      # lands in the shared findings tables
+    name = "eslint"  # parse = { with = "eslint", files = "..." }
+    report_type = STATIC_ANALYSIS  # lands in the shared findings tables
     description = "ESLint JSON (eslint -f json -o report.json)"
     Options = EslintOptions
     default_files = ["eslint-report.json"]
@@ -41,16 +43,18 @@ class EslintParser(Parser):
         for path in files:
             for entry in json.loads(path.read_text()):
                 for message in entry["messages"]:
-                    records.append(make_finding(
-                        "eslint",
-                        rule_id=message.get("ruleId") or "parse-error",
-                        message=message["message"],
-                        tool_severity=str(message["severity"]),
-                        severity="error" if message["severity"] == 2 else "warning",
-                        file=entry["filePath"],
-                        line=message.get("line"),
-                        column=message.get("column"),
-                    ))
+                    records.append(
+                        make_finding(
+                            "eslint",
+                            rule_id=message.get("ruleId") or "parse-error",
+                            message=message["message"],
+                            tool_severity=str(message["severity"]),
+                            severity="error" if message["severity"] == 2 else "warning",
+                            file=entry["filePath"],
+                            line=message.get("line"),
+                            column=message.get("column"),
+                        )
+                    )
         return finalize_findings(records, base_dir=str(ctx.cwd), source_root=options.source_root)
 
 
@@ -106,10 +110,17 @@ class RustcParser(BuildDiagnosticsParser):
 
     def parse_report(self, path, options):
         records = [make_build_run(BUILD_DIAGNOSTICS, "rustc", None, path, edition=options.edition)]
-        for item in read_cargo_messages(path):           # tool-specific parsing
-            records.append(make_build_diagnostic("rustc", item.message, tool_severity=item.level,
-                                                 rule_id=item.code, file=item.file,
-                                                 line=item.line))
+        for item in read_cargo_messages(path):  # tool-specific parsing
+            records.append(
+                make_build_diagnostic(
+                    "rustc",
+                    item.message,
+                    tool_severity=item.level,
+                    rule_id=item.code,
+                    file=item.file,
+                    line=item.line,
+                )
+            )
         return records
 ```
 
@@ -121,11 +132,16 @@ The bundled plugins are examples: `qualix_cppcheck` (findings), `qualix_lizard` 
 ```python
 from qualix.api import ReportType
 
+
 class PerformanceReport(ReportType):
     name = "performance"
+
     def summarize(self, records):
-        return {"benchmarks": len(records),
-                "slowest_ms": max((r["ms"] for r in records), default=None)}
+        return {
+            "benchmarks": len(records),
+            "slowest_ms": max((r["ms"] for r in records), default=None),
+        }
+
 
 def setup(app):
     app.add_report_type(PerformanceReport)
@@ -144,17 +160,20 @@ changes to Qualix.
 ```python
 from qualix.api import Options, Sink
 
+
 class SlackOptions(Options):
     webhook: str
+
 
 class SlackSink(Sink):
     name = "slack"
     Options = SlackOptions
 
-    def close(self, outcomes):           # once, at the end of the run
+    def close(self, outcomes):  # once, at the end of the run
         failed = [o.id for o in outcomes if not o.ok]
         if failed:
             post(self.options.webhook, f"{self.ctx.project}: {', '.join(failed)} failed")
+
 
 def setup(app):
     app.add_sink(SlackSink)
@@ -184,9 +203,18 @@ stops the run early. Hook errors only warn; `write`/`close` errors fail the task
 
 ```python
 def setup(app):
-    app.add_template("pytest", {"tasks": {"test": {
-        "run": "pytest --junitxml=${out}/junit.xml", "ok_exit_codes": [0, 1],
-        "parse": {"with": "junit", "files": "${out}/junit.xml"}}}})
+    app.add_template(
+        "pytest",
+        {
+            "tasks": {
+                "test": {
+                    "run": "pytest --junitxml=${out}/junit.xml",
+                    "ok_exit_codes": [0, 1],
+                    "parse": {"with": "junit", "files": "${out}/junit.xml"},
+                }
+            }
+        },
+    )
 ```
 
 ## Distribution
@@ -214,20 +242,24 @@ from qualix.api import Options, Parser, ui
 
 
 class MyOptions(Options):
-    root: Optional[str] = Field(default=None, description="Paths are relative to it",
-                                json_schema_extra=ui(format="path", group="Paths", advanced=True))
-    rules: list[str] = Field(default_factory=list, description="Rules to drop",
-                             json_schema_extra=ui(widget="tags"))
+    root: Optional[str] = Field(
+        default=None,
+        description="Paths are relative to it",
+        json_schema_extra=ui(format="path", group="Paths", advanced=True),
+    )
+    rules: list[str] = Field(
+        default_factory=list, description="Rules to drop", json_schema_extra=ui(widget="tags")
+    )
     token: Optional[SecretStr] = Field(default=None, description="Use ${env:MY_TOKEN}")
 
 
 class MyParser(Parser):
     name = "mytool"
-    title = "My tool"                       # display name
-    category = "analysis"                   # test, coverage, analysis, build, publish, notify
-    icon = "bug"                            # a Tabler icon name
+    title = "My tool"  # display name
+    category = "analysis"  # test, coverage, analysis, build, publish, notify
+    icon = "bug"  # a Tabler icon name
     docs_url = "https://example.com/mytool"
-    examples = [{"with": "mytool", "files": "${out}/report.json"}]   # valid snippets
+    examples = [{"with": "mytool", "files": "${out}/report.json"}]  # valid snippets
     Options = MyOptions
 ```
 

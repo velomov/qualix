@@ -56,16 +56,21 @@ def optimize_config(data: Dict[str, Any], path: Path) -> Tuple[Dict[str, Any], L
     notes: List[str] = []
     if data.get("include"):
         return data, ["not optimized: the file uses 'include' (optimize each file separately)"]
-    if any(key in (profile or {}) for profile in (data.get("profiles") or {}).values()
-           for key in ("components", "templates")):
+    if any(
+        key in (profile or {})
+        for profile in (data.get("profiles") or {}).values()
+        for key in ("components", "templates")
+    ):
         return data, ["not optimized: profiles change components or templates"]
     spec = validate_spec(data, path)
     result = copy.deepcopy(data)
     _inline_templates(result, spec)
     moved = _use_out_directories(result)
     if moved:
-        notes.append(f"{moved} task(s) now write their reports to ${{out}} (one directory per "
-                     "task under archive_dir/out) instead of a shared folder")
+        notes.append(
+            f"{moved} task(s) now write their reports to ${{out}} (one directory per "
+            "task under archive_dir/out) instead of a shared folder"
+        )
     baseline = copy.deepcopy(result)
     hoisted = _hoist_tags(result)
     templates, variables = _extract_templates(result)
@@ -85,17 +90,20 @@ def optimize_config(data: Dict[str, Any], path: Path) -> Tuple[Dict[str, Any], L
     if hoisted:
         notes.append(f"{hoisted} tag(s) shared by all tasks of a component moved to the component")
     if templates:
-        notes.append(f"{len(templates)} template(s) shared by several components"
-                     + (f", {variables} variable(s) for their differences" if variables else ""))
+        notes.append(
+            f"{len(templates)} template(s) shared by several components"
+            + (f", {variables} variable(s) for their differences" if variables else "")
+        )
     return _ordered(result), notes
 
 
 # -- steps ----------------------------------------------------------------------------------------
 
+
 def _inline_templates(data: Dict[str, Any], spec) -> None:
     templates = spec.templates
     used = set()
-    for name, component in (data.get("components") or {}).items():
+    for component in (data.get("components") or {}).values():
         uses = component.get("use") or []
         if not uses:
             continue
@@ -129,7 +137,11 @@ def _use_out_directories(data: Dict[str, Any]) -> int:
     moved = 0
     for component in (data.get("components") or {}).values():
         for task in (component.get("tasks") or {}).values():
-            if not isinstance(task, dict) or task.get("out") or not isinstance(task.get("parse"), dict):
+            if (
+                not isinstance(task, dict)
+                or task.get("out")
+                or not isinstance(task.get("parse"), dict)
+            ):
                 continue
             files = task["parse"].get("files")
             run = task.get("run")
@@ -166,7 +178,9 @@ def _hoist_tags(data: Dict[str, Any]) -> int:
     return hoisted
 
 
-def _extract_templates(data: Dict[str, Any], parametrize: bool = True) -> Tuple[Dict[str, Any], int]:
+def _extract_templates(
+    data: Dict[str, Any], parametrize: bool = True
+) -> Tuple[Dict[str, Any], int]:
     components = data.get("components") or {}
     by_name: Dict[str, Dict[str, List[str]]] = {}
     bodies: Dict[Tuple[str, str], Any] = {}
@@ -178,11 +192,12 @@ def _extract_templates(data: Dict[str, Any], parametrize: bool = True) -> Tuple[
             by_name.setdefault(task_name, {}).setdefault(key, []).append(component)
             bodies[(task_name, key)] = task
     existing = set(data.get("templates") or {})
-    taken_vars = set((data.get("vars") or {}))
+    taken_vars = set(data.get("vars") or {})
     for entry in components.values():
         taken_vars.update(entry.get("vars") or {})
     templates: Dict[str, Any] = {}
-    assignments: Dict[str, List[str]] = {}  # component -> templates, in task order
+    # component -> (task, template) pairs, in task order
+    assignments: Dict[str, List[Tuple[str, str]]] = {}
     overrides: Dict[str, Dict[str, Any]] = {}  # component -> vars
     variable_count = 0
     for task_name, groups in by_name.items():
@@ -200,12 +215,13 @@ def _extract_templates(data: Dict[str, Any], parametrize: bool = True) -> Tuple[
                 continue
             template_name = _unique(task_name, existing | set(templates))
             body, per_component, names = _parametrize(
-                task_name, base, [(bodies[(task_name, k)], m) for k, m in cluster], taken_vars)
+                task_name, base, [(bodies[(task_name, k)], m) for k, m in cluster], taken_vars
+            )
             taken_vars.update(names)
             variable_count += len(names)
             template: Dict[str, Any] = {"tasks": {task_name: body}}
             if names:
-                template["vars"] = {name: value for name, value in names.items()}
+                template["vars"] = dict(names)
             templates[template_name] = template
             for component, values in per_component.items():
                 if values:
@@ -240,6 +256,7 @@ def _unique(name: str, taken) -> str:
 
 # -- parametrization ------------------------------------------------------------------------------
 
+
 def _leaves(value: Any, path: Tuple = ()) -> Dict[Tuple, Any]:
     if isinstance(value, dict):
         found: Dict[Tuple, Any] = {(*path, "{}"): sorted(value)}
@@ -266,15 +283,17 @@ def _mergeable(base: Any, other: Any) -> bool:
             continue
         if not (isinstance(value, str) and isinstance(b[path], str)):
             return False
-        matcher = difflib.SequenceMatcher(a=_tokens(value), b=_tokens(b[path]), autojunk=False)
+        tokens_a, tokens_b = _tokens(value), _tokens(b[path])
+        matcher = difflib.SequenceMatcher(a=tokens_a, b=tokens_b, autojunk=False)
         shared = sum(block.size for block in matcher.get_matching_blocks())
-        if shared < MIN_SHARED * max(len(matcher.a), len(matcher.b), 1):
+        if shared < MIN_SHARED * max(len(tokens_a), len(tokens_b), 1):
             return False
     return True
 
 
-def _parametrize(task_name: str, base: Any, variants: List[Tuple[Any, List[str]]],
-                 taken: set) -> Tuple[Any, Dict[str, Dict[str, str]], Dict[str, str]]:
+def _parametrize(
+    task_name: str, base: Any, variants: List[Tuple[Any, List[str]]], taken: set
+) -> Tuple[Any, Dict[str, Dict[str, str]], Dict[str, str]]:
     """The template body, the variable values per component, and the defaults. Segments that
     always vary together (same value in every variant) share one variable."""
     body = copy.deepcopy(base)
@@ -292,8 +311,9 @@ def _parametrize(task_name: str, base: Any, variants: List[Tuple[Any, List[str]]
         for index, (default, values) in enumerate(segments):
             key = (default, tuple(values))
             if key not in shared:
-                shared[key] = _variable_name(task_name, template, index, default, values,
-                                             taken | set(defaults))
+                shared[key] = _variable_name(
+                    task_name, template, index, default, values, taken | set(defaults)
+                )
                 defaults[shared[key]] = default
             names.append(shared[key])
         _set(body, path, template.format(*[f"${{{name}}}" for name in names]))
@@ -311,8 +331,9 @@ def _segments(base: str, variants: List[str]) -> Tuple[str, List[Tuple[str, List
     base_tokens = _tokens(base)
     changed: List[List[int]] = []
     matchers = []
-    for variant in variants:
-        matcher = difflib.SequenceMatcher(a=base_tokens, b=_tokens(variant), autojunk=False)
+    variant_tokens = [_tokens(variant) for variant in variants]
+    for tokens in variant_tokens:
+        matcher = difflib.SequenceMatcher(a=base_tokens, b=tokens, autojunk=False)
         matchers.append(matcher)
         for tag, i1, i2, _j1, _j2 in matcher.get_opcodes():
             if tag != "equal":
@@ -339,8 +360,7 @@ def _segments(base: str, variants: List[str]) -> Tuple[str, List[Tuple[str, List
         pieces.append("".join(base_tokens[cursor:start]).replace("{", "{{").replace("}", "}}"))
         pieces.append("{}")
         values = []
-        for matcher, mapping in zip(matchers, position_maps):
-            tokens = matcher.b
+        for tokens, mapping in zip(variant_tokens, position_maps):
             left = mapping[start - 1] + 1 if start > 0 else 0
             right = mapping[end] if end < len(base_tokens) else len(tokens)
             values.append("".join(tokens[left:right]))
@@ -352,8 +372,13 @@ def _segments(base: str, variants: List[str]) -> Tuple[str, List[Tuple[str, List
     # difference gets the same shape everywhere and can share a variable.
     for index, (default, values) in enumerate(segments):
         before = pieces[2 * index]
-        if default == "" and before and before[-1] in "/=," and any(values) and all(
-                v.endswith(before[-1]) for v in values if v):
+        if (
+            default == ""
+            and before
+            and before[-1] in "/=,"
+            and any(values)
+            and all(v.endswith(before[-1]) for v in values if v)
+        ):
             separator = before[-1]
             pieces[2 * index] = before[:-1]
             pieces[2 * index + 2] = separator + pieces[2 * index + 2]
@@ -361,8 +386,9 @@ def _segments(base: str, variants: List[str]) -> Tuple[str, List[Tuple[str, List
     return "".join(pieces), segments
 
 
-def _variable_name(task_name: str, template: str, index: int, default: str,
-                   values: List[str], taken: set) -> str:
+def _variable_name(
+    task_name: str, template: str, index: int, default: str, values: List[str], taken: set
+) -> str:
     """``<task>_<hint>``: the flag the value belongs to ('-I x' -> i), 'args' for extra flags,
     else the word just before it ('build/{}' -> build)."""
     before = template.split("{}")[index].replace("{{", "").replace("}}", "")
@@ -392,6 +418,7 @@ def _set(body: Any, path: Tuple, value: Any) -> None:
 
 # -- verification ---------------------------------------------------------------------------------
 
+
 def _fingerprint(data: Dict[str, Any], path: Path) -> Dict[str, Any]:
     spec = validate_spec(data, path)
     project = expand(spec, path, environ=_AnyEnv())
@@ -401,8 +428,12 @@ def _fingerprint(data: Dict[str, Any], path: Path) -> Dict[str, Any]:
         dumped.pop("vars", None)
         dumped.pop("after", None)
         dumped["tags"] = sorted(dumped.get("tags") or [])
-        result[task_id] = {"spec": dumped, "cwd": str(task.cwd), "out": str(task.out),
-                           "needs": sorted(task.needs)}
+        result[task_id] = {
+            "spec": dumped,
+            "cwd": str(task.cwd),
+            "out": str(task.out),
+            "needs": sorted(task.needs),
+        }
     return result
 
 
@@ -421,9 +452,27 @@ def _difference(before: Dict[str, Any], after: Dict[str, Any], path: Path) -> Op
 
 def _ordered(data: Dict[str, Any]) -> Dict[str, Any]:
     """Conventional key order: header, vars, defaults, templates, sinks, gates, components..."""
-    first = ["$schema", "project", "description", "version", "plugins", "autoload_plugins",
-             "include", "env_file", "archive_dir", "jobs", "vars", "defaults", "templates",
-             "sinks", "gates", "hooks", "tasks", "components", "profiles"]
+    first = [
+        "$schema",
+        "project",
+        "description",
+        "version",
+        "plugins",
+        "autoload_plugins",
+        "include",
+        "env_file",
+        "archive_dir",
+        "jobs",
+        "vars",
+        "defaults",
+        "templates",
+        "sinks",
+        "gates",
+        "hooks",
+        "tasks",
+        "components",
+        "profiles",
+    ]
     ordered = {key: data[key] for key in first if key in data}
     ordered.update({key: value for key, value in data.items() if key not in ordered})
     return ordered

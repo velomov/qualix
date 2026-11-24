@@ -38,36 +38,44 @@ class Settings(BaseSettings):
     )
     insecure: bool = Field(default=False, description="Allow auth=none on a public address")
     state_dir: Optional[Path] = Field(
-        default=None, description="Runs, events, audit log, secret key (default: "
-        "<config dir>/.qualix-web)")
+        default=None,
+        description="Runs, events, audit log, secret key (default: <config dir>/.qualix-web)",
+    )
     users_file: Optional[Path] = Field(default=None, description="Default: <state_dir>/users.json")
     secret_key: Optional[str] = Field(
-        default=None, description="Session signing key (default: generated in state_dir)")
+        default=None, description="Session signing key (default: generated in state_dir)"
+    )
     session_hours: float = 12.0
     cookie_secure: Optional[bool] = Field(
-        default=None, description="Secure cookies (default: true unless bound to loopback)")
+        default=None, description="Secure cookies (default: true unless bound to loopback)"
+    )
     proxy_user_header: str = "X-Forwarded-User"
     proxy_groups_header: str = "X-Forwarded-Groups"
     proxy_roles: str = Field(
-        default="", description="Group to role mapping, e.g. 'qa-admins=admin,devs=operator'")
+        default="", description="Group to role mapping, e.g. 'qa-admins=admin,devs=operator'"
+    )
     proxy_default_role: Literal["none", "viewer", "operator", "admin"] = "viewer"
     trusted_proxies: str = Field(
-        default="127.0.0.1,::1", description="Proxy mode: addresses allowed to set the headers")
+        default="127.0.0.1,::1", description="Proxy mode: addresses allowed to set the headers"
+    )
     max_concurrent_runs: int = Field(default=2, ge=1)
     max_queued_runs: int = Field(default=20, ge=0)
     qualix_command: str = Field(
-        default="", description="How to call qualix (default: this Python's 'qualix_cli' module)")
+        default="", description="How to call qualix (default: this Python's 'qualix_cli' module)"
+    )
     git_commit: bool = Field(default=False, description="Commit configuration changes with git")
     cli_timeout: float = Field(default=120.0, description="Seconds for read commands")
 
     @model_validator(mode="after")
-    def resolve(self) -> "Settings":
+    def resolve(self) -> Settings:
         self.config = self.config.expanduser().resolve()
         if self.auth == "auto":
             self.auth = "none" if is_loopback(self.host) else "local"
         if self.auth == "none" and not is_loopback(self.host) and not self.insecure:
-            raise ValueError("auth=none on a non-loopback address exposes command execution; "
-                             "use auth=local or proxy (or --insecure if a proxy protects it)")
+            raise ValueError(
+                "auth=none on a non-loopback address exposes command execution; "
+                "use auth=local or proxy (or --insecure if a proxy protects it)"
+            )
         if self.state_dir is None:
             self.state_dir = self.config.parent / ".qualix-web"
         self.state_dir = self.state_dir.expanduser().resolve()
@@ -78,9 +86,26 @@ class Settings(BaseSettings):
         return self
 
     @property
+    def state_path(self) -> Path:
+        """``state_dir``, always set once the settings are validated."""
+        if self.state_dir is None:
+            raise RuntimeError("settings not validated: state_dir is unset")
+        return self.state_dir
+
+    @property
+    def users_path(self) -> Path:
+        """``users_file``, always set once the settings are validated."""
+        if self.users_file is None:
+            raise RuntimeError("settings not validated: users_file is unset")
+        return self.users_file
+
+    @property
     def command(self) -> List[str]:
-        return shlex.split(self.qualix_command) if self.qualix_command else [
-            sys.executable, "-m", "qualix_cli"]
+        return (
+            shlex.split(self.qualix_command)
+            if self.qualix_command
+            else [sys.executable, "-m", "qualix_cli"]
+        )
 
     @property
     def role_map(self) -> Dict[str, str]:
@@ -99,7 +124,7 @@ class Settings(BaseSettings):
     def session_key(self) -> str:
         if self.secret_key:
             return self.secret_key
-        path = self.state_dir / "secret.key"
+        path = self.state_path / "secret.key"
         if path.is_file():
             return path.read_text(encoding="utf-8").strip()
         path.parent.mkdir(parents=True, exist_ok=True)

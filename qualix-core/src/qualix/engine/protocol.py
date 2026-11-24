@@ -20,6 +20,8 @@ from typing import Any, Dict, List, Literal, Optional, Sequence, TextIO, Union
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from qualix.engine.run import Reporter
+
 PROTOCOL_VERSION = 1
 
 TaskStatus = Literal["success", "failed", "error", "blocked", "skipped"]
@@ -116,8 +118,9 @@ class RunFinished(_Message):
     message: str = ""
 
 
-Message = Union[RunStarted, TaskStarted, TaskFinished, SinkStarted, SinkProgress, SinkFinished,
-                Log, RunFinished]
+Message = Union[
+    RunStarted, TaskStarted, TaskFinished, SinkStarted, SinkProgress, SinkFinished, Log, RunFinished
+]
 
 
 class ProtocolMessage(BaseModel):
@@ -153,11 +156,18 @@ class JsonlWriter:
 
 def outcome_fields(outcome: Any) -> Dict[str, Any]:
     return {
-        "task": outcome.id, "status": outcome.status, "ok": outcome.ok,
-        "exit_code": outcome.exit_code, "duration_sec": outcome.duration_sec,
-        "records": outcome.records, "events": outcome.events, "message": outcome.message,
-        "log": outcome.log, "gate_failures": list(outcome.gate_failures),
-        "cached": outcome.cached, "reused_from": outcome.reused_from,
+        "task": outcome.id,
+        "status": outcome.status,
+        "ok": outcome.ok,
+        "exit_code": outcome.exit_code,
+        "duration_sec": outcome.duration_sec,
+        "records": outcome.records,
+        "events": outcome.events,
+        "message": outcome.message,
+        "log": outcome.log,
+        "gate_failures": list(outcome.gate_failures),
+        "cached": outcome.cached,
+        "reused_from": outcome.reused_from,
         "allow_failure": outcome.allow_failure,
     }
 
@@ -171,12 +181,16 @@ def counts(outcomes: Sequence[Any]) -> Dict[str, int]:
 
 def document(kind: str, **content: Any) -> str:
     """A read command's JSON document."""
-    return json.dumps({"protocol_version": PROTOCOL_VERSION, "kind": kind, **content},
-                      indent=2, ensure_ascii=False, default=str)
+    return json.dumps(
+        {"protocol_version": PROTOCOL_VERSION, "kind": kind, **content},
+        indent=2,
+        ensure_ascii=False,
+        default=str,
+    )
 
 
-class JsonlReporter:
-    """A run reporter (``qualix.engine.Reporter`` interface) writing protocol messages."""
+class JsonlReporter(Reporter):
+    """A run reporter writing protocol messages."""
 
     def __init__(self, writer: JsonlWriter) -> None:
         self.writer = writer

@@ -7,10 +7,10 @@ from unittest.mock import Mock
 from xml.etree import ElementTree
 
 import pytest
+
 import qualix_confluence
 from qualix_confluence import DashboardPublisher
 from qualix_confluence.config_models import ConfluencePublishConfig
-
 from tests.unit.test_confluence_render import archived_event, config, coverage, event, report_file
 
 
@@ -76,13 +76,14 @@ def test_preview_expands_raw_downloads_without_network_or_inline_content(tmp_pat
     result = publish(config(tmp_path, preview=True))
     assert result["preview"]
     bodies = [
-        path.read_text() for path in (tmp_path / "preview").glob("*.storage.xml")
+        path.read_text()
+        for path in (tmp_path / "preview").glob("*.storage.xml")
         if path.name != "summary.storage.xml"
     ]
     assert len(bodies) == 1
     body = bodies[0]
     assert 'ac:name="expand"' in body
-    assert 'ri:attachment ri:filename=' in body
+    assert "ri:attachment ri:filename=" in body
     assert "module &lt;&amp;&quot;" in body
     assert "2026-11-10T12:00:00+00:00" in body
     assert "PRIVATE RAW OUTPUT" not in body
@@ -142,16 +143,20 @@ def test_preview_writes_chart_png_next_to_page(tmp_path, monkeypatch):
 
 
 def test_no_chart_when_nothing_is_plottable(tmp_path):
-    blocked = {**event(kind="blocked"),
-               "data": {"blocked_report_type": "unit_test", "blocked_by": ["build"]}}
+    blocked = {
+        **event(kind="blocked"),
+        "data": {"blocked_report_type": "unit_test", "blocked_by": ["build"]},
+    }
     report_file(tmp_path, [blocked])
     settings = config(tmp_path, preview=True)
     publish(settings)
     # Only the component-status chart has something to show (one blocked component).
     assert [png.name for png in (tmp_path / "preview").glob("*.png")] == ["status.png"]
-    assert all("ac:image" not in page.read_text()
-               for page in (tmp_path / "preview").glob("*.storage.xml")
-               if page.name != "summary.storage.xml")
+    assert all(
+        "ac:image" not in page.read_text()
+        for page in (tmp_path / "preview").glob("*.storage.xml")
+        if page.name != "summary.storage.xml"
+    )
     summary_page = (tmp_path / "preview/summary.storage.xml").read_text()
     assert "status-" in summary_page and "overview-" not in summary_page
 
@@ -186,16 +191,34 @@ def test_progress_messages_are_reported(tmp_path, monkeypatch):
 
 
 def store_event(project, day="2026-11-11", kind="unit_test", git=None):
-    item = {"event_id": uuid.uuid4().hex, "timestamp": f"{day}T12:00:00.000000Z", "project": project,
-            "component": "link", "module": "link-" + kind, "report_type": kind, "tool": "junit",
-            "schema_version": "1.0", "raw_reports": []}
+    item = {
+        "event_id": uuid.uuid4().hex,
+        "timestamp": f"{day}T12:00:00.000000Z",
+        "project": project,
+        "component": "link",
+        "module": "link-" + kind,
+        "report_type": kind,
+        "tool": "junit",
+        "schema_version": "1.0",
+        "raw_reports": [],
+    }
     if kind == "unit_test":
-        item["data"] = {"tests": {"total": 8, "passed": 8, "failed": 0, "skipped": 0, "error": 0},
-                        "duration_sec": 0.5}
+        item["data"] = {
+            "tests": {"total": 8, "passed": 8, "failed": 0, "skipped": 0, "error": 0},
+            "duration_sec": 0.5,
+        }
     elif kind == "coverage":
-        item["data"] = {"summary": {}, "counts": {
-            "lines_total": 100, "lines_covered": 85, "branches_total": 50, "branches_covered": 30,
-            "functions_total": 20, "functions_covered": 19}}
+        item["data"] = {
+            "summary": {},
+            "counts": {
+                "lines_total": 100,
+                "lines_covered": 85,
+                "branches_total": 50,
+                "branches_covered": 30,
+                "functions_total": 20,
+                "functions_covered": 19,
+            },
+        }
     else:
         item["data"] = {"blocked_report_type": "unit_test", "blocked_by": ["link-build"]}
     if git:
@@ -208,18 +231,37 @@ def test_publisher_renders_identically_from_json_and_database(tmp_path):
 
     project = "demo"
     db_url = f"sqlite:///{tmp_path / 'reports.db'}"
-    events = [store_event(project, git={"branch": "b", "commit": "c" * 40, "describe": None,
-                                         "commit_date": None, "dirty": True}),
-              store_event(project, kind="coverage"),
-              store_event(project, day="2026-11-12", kind="blocked")]
+    events = [
+        store_event(
+            project,
+            git={
+                "branch": "b",
+                "commit": "c" * 40,
+                "describe": None,
+                "commit_date": None,
+                "dirty": True,
+            },
+        ),
+        store_event(project, kind="coverage"),
+        store_event(project, day="2026-11-12", kind="blocked"),
+    ]
     aggregate = tmp_path / "reports.json"
-    aggregate.write_text(json.dumps({"schema_version": "2.0", "project": project, "reports": events}))
+    aggregate.write_text(
+        json.dumps({"schema_version": "2.0", "project": project, "reports": events})
+    )
     SqlReportStore(db_url).append_many(events)
-    common = {"project": project, "server_url": "https://example.atlassian.net/wiki",
-              "space_key": "QA", "parent_page_id": "1", "preview": True}
+    common = {
+        "project": project,
+        "server_url": "https://example.atlassian.net/wiki",
+        "space_key": "QA",
+        "parent_page_id": "1",
+        "preview": True,
+    }
     outputs = {}
-    for name, source in (("json", {"report_file": str(aggregate)}),
-                         ("db", {"report_store_url": db_url, "raw_reports_directory": str(tmp_path)})):
+    for name, source in (
+        ("json", {"report_file": str(aggregate)}),
+        ("db", {"report_store_url": db_url, "raw_reports_directory": str(tmp_path)}),
+    ):
         publish({**common, **source, "output_directory": str(tmp_path / name)})
         outputs[name] = {p.name: p.read_bytes() for p in (tmp_path / name).iterdir()}
     assert outputs["json"] == outputs["db"] and len(outputs["db"]) >= 3
@@ -229,27 +271,44 @@ def test_unknown_report_types_are_ignored_by_the_dashboard(tmp_path):
     from qualix.reports.store import SqlReportStore
 
     custom = {**store_event("demo"), "report_type": "loc", "module": "loc", "data": {"lines": 7}}
-    blocked_custom = {**store_event("demo", kind="blocked"),
-                      "data": {"blocked_report_type": "loc", "blocked_by": ["x"]}}
+    blocked_custom = {
+        **store_event("demo", kind="blocked"),
+        "data": {"blocked_report_type": "loc", "blocked_by": ["x"]},
+    }
     events = [store_event("demo"), custom, blocked_custom]
     report_file(tmp_path, events)
     publish(config(tmp_path, preview=True))
     db_url = f"sqlite:///{tmp_path / 'reports.db'}"
     SqlReportStore(db_url).append_many(events)
-    publish(config(tmp_path, preview=True, report_file=None, report_store_url=db_url,
-                   raw_reports_directory=str(tmp_path), output_directory=str(tmp_path / "db")))
-    assert ((tmp_path / "preview/summary.storage.xml").read_bytes()
-            == (tmp_path / "db/summary.storage.xml").read_bytes())
+    publish(
+        config(
+            tmp_path,
+            preview=True,
+            report_file=None,
+            report_store_url=db_url,
+            raw_reports_directory=str(tmp_path),
+            output_directory=str(tmp_path / "db"),
+        )
+    )
+    assert (tmp_path / "preview/summary.storage.xml").read_bytes() == (
+        tmp_path / "db/summary.storage.xml"
+    ).read_bytes()
     assert "BLOCKED" not in (tmp_path / "db/summary.storage.xml").read_text()
 
 
 def test_publisher_requires_exactly_one_source():
-    base = {"project": "p", "server_url": "https://example.atlassian.net/wiki", "space_key": "Q",
-            "parent_page_id": "1"}
+    base = {
+        "project": "p",
+        "server_url": "https://example.atlassian.net/wiki",
+        "space_key": "Q",
+        "parent_page_id": "1",
+    }
     with pytest.raises(ValueError):
         ConfluencePublishConfig.model_validate(base)
     with pytest.raises(ValueError):
-        ConfluencePublishConfig.model_validate({**base, "report_file": "a", "report_store_url": "b://"})
+        ConfluencePublishConfig.model_validate(
+            {**base, "report_file": "a", "report_store_url": "b://"}
+        )
 
 
 def test_credentials_in_config_resolve_without_environment_and_stay_hidden(tmp_path, monkeypatch):
@@ -260,12 +319,14 @@ def test_credentials_in_config_resolve_without_environment_and_stay_hidden(tmp_p
     monkeypatch.delenv("CONFLUENCE_USER", raising=False)
     monkeypatch.delenv("CONFLUENCE_API_TOKEN", raising=False)
     resolved = ConfluencePublishConfig.model_validate(
-        config(tmp_path, server_user="test-user", api_token="plain-test-token"))
+        config(tmp_path, server_user="test-user", api_token="plain-test-token")
+    )
     api = ConfluenceClient(resolved)
     assert api.authorization == "Basic " + base64.b64encode(b"test-user:plain-test-token").decode()
     assert "plain-test-token" not in repr(resolved)
     assert "plain-test-token" not in resolved.model_dump_json()
     with pytest.raises(ValueError) as error:
         ConfluencePublishConfig.model_validate(
-            config(tmp_path, api_token={"invalid": "plain-test-token"}))
+            config(tmp_path, api_token={"invalid": "plain-test-token"})
+        )
     assert "plain-test-token" not in str(error.value)

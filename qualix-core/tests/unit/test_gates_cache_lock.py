@@ -12,11 +12,17 @@ from tests.conftest import write
 
 
 def event(report_type="coverage", data=None, **extra):
-    return {"report_type": report_type, "component": "c", "module": "m",
-            "data": data or {"summary": {"line_percent": 75.0}}, **extra}
+    return {
+        "report_type": report_type,
+        "component": "c",
+        "module": "m",
+        "data": data or {"summary": {"line_percent": 75.0}},
+        **extra,
+    }
 
 
 # -- gates ----------------------------------------------------------------------------------------
+
 
 def test_metric_paths():
     data = {"tests": {"failed": 2, "ok": True}, "name": "x"}
@@ -26,45 +32,67 @@ def test_metric_paths():
 
 
 def test_absolute_limits_and_levels():
-    gates = Gates([
-        GateSpec(report_type="coverage", metric="summary.line_percent", min=80),
-        GateSpec(name="soft", report_type="coverage", metric="summary.line_percent", max=70,
-                 level="warning"),
-        GateSpec(report_type="unit_test", metric="tests.failed", max=0),
-    ], previous=lambda e: None)
+    gates = Gates(
+        [
+            GateSpec(report_type="coverage", metric="summary.line_percent", min=80),
+            GateSpec(
+                name="soft",
+                report_type="coverage",
+                metric="summary.line_percent",
+                max=70,
+                level="warning",
+            ),
+            GateSpec(report_type="unit_test", metric="tests.failed", max=0),
+        ],
+        previous=lambda e: None,
+    )
     errors, warnings = gates.check("lib:coverage", event())
     assert errors == ["gate coverage.summary.line_percent: 75 < min 80"]
     assert warnings == ["gate soft: 75 > max 70"]
     assert gates.check("lib:coverage", event(data={"summary": {"line_percent": 90}})) == (
-        [], ["gate soft: 90 > max 70"])
+        [],
+        ["gate soft: 90 > max 70"],
+    )
 
 
 def test_gates_filter_by_task_and_report_missing_metrics():
-    gates = Gates([GateSpec(report_type="coverage", metric="summary.branch_percent", min=50,
-                            tasks=["core:*"])], previous=lambda e: None)
+    gates = Gates(
+        [
+            GateSpec(
+                report_type="coverage", metric="summary.branch_percent", min=50, tasks=["core:*"]
+            )
+        ],
+        previous=lambda e: None,
+    )
     assert gates.check("other:coverage", event()) == ([], [])
     errors, _ = gates.check("core:coverage", event())
-    assert errors == ["gate coverage.summary.branch_percent: 'summary.branch_percent' not found "
-                      "in the event"]
+    assert errors == [
+        "gate coverage.summary.branch_percent: 'summary.branch_percent' not found in the event"
+    ]
 
 
 def test_regression_gates_compare_with_previous_event():
     before = event(data={"summary": {"line_percent": 80.0}})
-    gates = Gates([GateSpec(report_type="coverage", metric="summary.line_percent",
-                            max_decrease=1)], previous=lambda e: before)
+    gates = Gates(
+        [GateSpec(report_type="coverage", metric="summary.line_percent", max_decrease=1)],
+        previous=lambda e: before,
+    )
     errors, _ = gates.check("c:coverage", event())
     assert errors == ["gate coverage.summary.line_percent: 80 -> 75 (-5, max decrease 1)"]
     assert Gates(gates.gates, previous=lambda e: None).check("c:coverage", event()) == ([], [])
 
 
 def test_latest_index_ignores_the_current_run():
-    events = [event(timestamp="1", run_id="old", data={"v": 1}),
-              event(timestamp="2", run_id="old", data={"v": 2}),
-              event(timestamp="3", run_id="now", data={"v": 3})]
+    events = [
+        event(timestamp="1", run_id="old", data={"v": 1}),
+        event(timestamp="2", run_id="old", data={"v": 2}),
+        event(timestamp="3", run_id="now", data={"v": 3}),
+    ]
     assert latest_index(events, "now")[("c", "m", "coverage")]["data"] == {"v": 2}
 
 
 # -- cache ----------------------------------------------------------------------------------------
+
 
 def _task(tmp_path, body):
     path = write(tmp_path / "qualix.yaml", "project: p\nautoload_plugins: false\n" + body)
@@ -112,6 +140,7 @@ def test_cache_store_and_hit(tmp_path):
 
 
 # -- locks ----------------------------------------------------------------------------------------
+
 
 @pytest.fixture
 def lock_home(tmp_path, monkeypatch):

@@ -19,8 +19,13 @@ class CountParser(Parser):
         records = []
         for path in files:
             for word in path.read_text().split():
-                records.append({"suite": ctx.task, "test": word,
-                                "status": "passed" if word == options.word else "failed"})
+                records.append(
+                    {
+                        "suite": ctx.task,
+                        "test": word,
+                        "status": "passed" if word == options.word else "failed",
+                    }
+                )
         return records
 
 
@@ -74,6 +79,8 @@ def setup(app):
     app.add_parser(LinesParser)
     app.add_report_type(LocReport)
     app.add_sink(RecorderSink)
-    app.add_template("count-task", {"tasks": {"test": {
-        "run": "echo ok ok > result.txt", "parse": {"with": "count"}}}})
+    app.add_template(
+        "count-task",
+        {"tasks": {"test": {"run": "echo ok ok > result.txt", "parse": {"with": "count"}}}},
+    )
     return {"version": "1.0", "api_version": 1}

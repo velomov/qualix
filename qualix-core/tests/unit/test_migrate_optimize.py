@@ -19,15 +19,29 @@ def legacy(tmp_path):
         "repository": "repo",
         "extensions": ["qualix_custom", "qualix_junit"],
         "subprojects": {
-            name: {"name": name, "actions": [
-                {"name": f"{name}-build", "extension": "custom:shell",
-                 "config": {"command": "make", "working_directory": f"/src/libs/{name}"}},
-                {"name": f"{name}-tests", "extension": "junit:parse",
-                 "depends": [f"{name}-build"],
-                 "config": {"command": "make test", "working_directory": f"/src/libs/{name}",
-                            "output_directory": f"/src/libs/{name}/out", "report_pattern": "*.xml",
-                            "append_report_file": str(tmp_path / "events.json")}},
-            ]} for name in ("liba", "libb")
+            name: {
+                "name": name,
+                "actions": [
+                    {
+                        "name": f"{name}-build",
+                        "extension": "custom:shell",
+                        "config": {"command": "make", "working_directory": f"/src/libs/{name}"},
+                    },
+                    {
+                        "name": f"{name}-tests",
+                        "extension": "junit:parse",
+                        "depends": [f"{name}-build"],
+                        "config": {
+                            "command": "make test",
+                            "working_directory": f"/src/libs/{name}",
+                            "output_directory": f"/src/libs/{name}/out",
+                            "report_pattern": "*.xml",
+                            "append_report_file": str(tmp_path / "events.json"),
+                        },
+                    },
+                ],
+            }
+            for name in ("liba", "libb")
         },
     }
 
@@ -49,17 +63,32 @@ def test_migrate_previous_format(tmp_path):
 
 
 def test_python_settings_feed_the_confluence_sink(tmp_path, monkeypatch):
-    write(tmp_path / "conf.py", """
+    write(
+        tmp_path / "conf.py",
+        """
 import os
 confluence_server_url = "https://example.atlassian.net/wiki"
 confluence_space_key = "QA"
 confluence_api_token = os.getenv("TOKEN")
 _private = 1
-""")
-    data = {"repository": "r", "extension_config_file": "conf.py", "subprojects": {"c": {
-        "name": "c", "actions": [{"name": "publish", "extension": "confluence:publish",
-                                  "config": {"parent_page_id": "1", "project": "r",
-                                             "report_file": "h.json"}}]}}}
+""",
+    )
+    data = {
+        "repository": "r",
+        "extension_config_file": "conf.py",
+        "subprojects": {
+            "c": {
+                "name": "c",
+                "actions": [
+                    {
+                        "name": "publish",
+                        "extension": "confluence:publish",
+                        "config": {"parent_page_id": "1", "project": "r", "report_file": "h.json"},
+                    }
+                ],
+            }
+        },
+    }
     write(tmp_path / "qualix.json", json.dumps(data))
     loaded, settings = read_legacy(tmp_path / "qualix.json")
     assert settings["confluence_space_key"] == "QA" and "_private" not in settings
@@ -71,7 +100,9 @@ _private = 1
 
 
 def test_read_legacy_rejects_missing_python_file(tmp_path):
-    write(tmp_path / "qualix.json", json.dumps({"repository": "r", "extension_config_file": "x.py"}))
+    write(
+        tmp_path / "qualix.json", json.dumps({"repository": "r", "extension_config_file": "x.py"})
+    )
     with pytest.raises(ValueError, match="not a Python file"):
         read_legacy(tmp_path / "qualix.json")
 
@@ -87,15 +118,27 @@ def test_dump_round_trips(tmp_path, suffix):
 
 def test_optimizer_factors_near_identical_tasks(tmp_path):
     components = {}
-    for name, extra, build in (("a", "", "build"), ("b", "", "build"),
-                               ("c", " --timeout 300", "build/qualix")):
-        components[name] = {"path": f"libs/{name}", "tasks": {
-            "build": {"run": f"cmake -B {build}", "tags": ["build", "lib"]},
-            "test": {"run": f"ctest --test-dir {build}{extra} --output-junit "
-                            f"${{config_dir}}/reports/{name}/junit.xml",
-                     "needs": ["build"], "tags": ["test", "lib"],
-                     "parse": {"with": "junit", "files": f"${{config_dir}}/reports/{name}/junit.xml"}},
-        }}
+    for name, extra, build in (
+        ("a", "", "build"),
+        ("b", "", "build"),
+        ("c", " --timeout 300", "build/qualix"),
+    ):
+        components[name] = {
+            "path": f"libs/{name}",
+            "tasks": {
+                "build": {"run": f"cmake -B {build}", "tags": ["build", "lib"]},
+                "test": {
+                    "run": f"ctest --test-dir {build}{extra} --output-junit "
+                    f"${{config_dir}}/reports/{name}/junit.xml",
+                    "needs": ["build"],
+                    "tags": ["test", "lib"],
+                    "parse": {
+                        "with": "junit",
+                        "files": f"${{config_dir}}/reports/{name}/junit.xml",
+                    },
+                },
+            },
+        }
     data = {"project": "p", "autoload_plugins": False, "components": components}
     path = tmp_path / "qualix.yaml"
     path.write_text(yaml.safe_dump(data))
@@ -112,7 +155,8 @@ def test_optimizer_factors_near_identical_tasks(tmp_path):
     before, after = load_project(path), load_project(out)
     assert after.tasks["c:test"].shell_commands == [
         "ctest --test-dir build/qualix --timeout 300 --output-junit "
-        f"{tmp_path}/.qualix/out/c/test/junit.xml"]
+        f"{tmp_path}/.qualix/out/c/test/junit.xml"
+    ]
     assert before.tasks["a:build"].shell_commands == after.tasks["a:build"].shell_commands
     assert sorted(after.tasks["c:test"].tags) == ["lib", "test"]
 
@@ -135,8 +179,17 @@ def test_configuration_schema_contains_plugin_options():
 
 def test_event_schema_documents_the_envelope():
     schema = event_schema()
-    for field in ("event_id", "timestamp", "project", "component", "module", "report_type",
-                  "tool", "schema_version", "data"):
+    for field in (
+        "event_id",
+        "timestamp",
+        "project",
+        "component",
+        "module",
+        "report_type",
+        "tool",
+        "schema_version",
+        "data",
+    ):
         assert field in schema["required"]
     assert {"task", "run_id", "git", "raw_reports", "metrics"} <= set(schema["properties"])
 

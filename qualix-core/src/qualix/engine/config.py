@@ -34,6 +34,7 @@ class ConfigError(Exception):
 
 # -- schema ---------------------------------------------------------------------------------------
 
+
 class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
@@ -81,8 +82,9 @@ class TaskSpec(_Strict):
         "['bash', '-euo', 'pipefail', '-c']. Default: the system shell",
     )
     cwd: Optional[str] = Field(
-        default=None, description="Working directory (default: the component path, else the "
-        "directory of the configuration file)"
+        default=None,
+        description="Working directory (default: the component path, else the "
+        "directory of the configuration file)",
     )
     env: Dict[str, str] = Field(default_factory=dict)
     timeout: Optional[Union[int, float, str]] = Field(
@@ -94,12 +96,12 @@ class TaskSpec(_Strict):
         "'*:build'",
     )
     after: List[str] = Field(
-        default_factory=list, description="Ordering only: run after these tasks, whatever "
-        "their outcome"
+        default_factory=list,
+        description="Ordering only: run after these tasks, whatever their outcome",
     )
     ok_exit_codes: Union[List[int], Literal["any"]] = Field(
         default_factory=lambda: [0],
-        description="Exit codes meaning success. \"any\": only the parsed reports decide (a test "
+        description='Exit codes meaning success. "any": only the parsed reports decide (a test '
         "runner failing because tests failed still produced its report)",
     )
     allow_failure: bool = Field(
@@ -188,8 +190,10 @@ class GateSpec(_Strict):
 
     name: Optional[str] = None
     report_type: str = Field(description="Events checked, e.g. 'coverage', 'unit_test'")
-    metric: str = Field(description="Dotted path in the event data, e.g. 'summary.line_percent', "
-                        "'tests.failed', 'findings_summary.error'")
+    metric: str = Field(
+        description="Dotted path in the event data, e.g. 'summary.line_percent', "
+        "'tests.failed', 'findings_summary.error'"
+    )
     min: Optional[float] = None
     max: Optional[float] = None
     max_increase: Optional[float] = Field(
@@ -265,6 +269,7 @@ class ProjectSpec(_Strict):
 
 # -- resolved model -------------------------------------------------------------------------------
 
+
 @dataclass
 class Task:
     """A fully expanded task: every variable resolved, every path absolute."""
@@ -312,6 +317,7 @@ class Project:
 
 # -- reading --------------------------------------------------------------------------------------
 
+
 def find_config(start: Optional[str] = None) -> Path:
     """The config file given, else the first qualix.{toml,yaml,yml,json} in the current
     directory or its parents."""
@@ -335,10 +341,10 @@ def read_file(path: Path) -> Dict[str, Any]:
     text = path.read_text(encoding="utf-8")
     try:
         if suffix == ".toml":
-            try:
-                import tomllib  # type: ignore[import-not-found]
-            except ModuleNotFoundError:  # Python < 3.11
-                import tomli as tomllib  # type: ignore[no-redef]
+            if sys.version_info >= (3, 11):
+                import tomllib
+            else:  # Python < 3.11
+                import tomli as tomllib
             data = tomllib.loads(text)
         elif suffix in (".yaml", ".yml"):
             import yaml
@@ -427,7 +433,9 @@ def validate_spec(data: Dict[str, Any], source: Path) -> ProjectSpec:
 def format_validation_error(exc: ValidationError, where: str) -> str:
     lines = [f"{where}: invalid configuration"]
     for error in exc.errors():
-        location = ".".join(str(part) for part in error["loc"] if not str(part).startswith("function"))
+        location = ".".join(
+            str(part) for part in error["loc"] if not str(part).startswith("function")
+        )
         message = error["msg"]
         if error["type"] == "extra_forbidden":
             message = "unknown key (typo?)"
@@ -436,6 +444,7 @@ def format_validation_error(exc: ValidationError, where: str) -> str:
 
 
 # -- expansion ------------------------------------------------------------------------------------
+
 
 def parse_duration(value: Union[int, float, str, None]) -> Optional[float]:
     if value is None:
@@ -470,8 +479,9 @@ def _system_shell() -> List[str]:
     return ["/bin/sh", "-c"]
 
 
-def _resolve_templates(names: Union[str, List[str]], templates: Mapping[str, TemplateSpec],
-                       chain: Sequence[str] = ()) -> List[TemplateSpec]:
+def _resolve_templates(
+    names: Union[str, List[str]], templates: Mapping[str, TemplateSpec], chain: Sequence[str] = ()
+) -> List[TemplateSpec]:
     names = [names] if isinstance(names, str) else list(names)
     ordered: List[TemplateSpec] = []
     for name in names:
@@ -486,8 +496,9 @@ def _resolve_templates(names: Union[str, List[str]], templates: Mapping[str, Tem
     return ordered
 
 
-def _template_names(names: Union[str, List[str]], templates: Mapping[str, "TemplateSpec"],
-                    chain: Sequence[str] = ()) -> List[str]:
+def _template_names(
+    names: Union[str, List[str]], templates: Mapping[str, TemplateSpec], chain: Sequence[str] = ()
+) -> List[str]:
     """Names in the order ``_resolve_templates`` applies them."""
     names = [names] if isinstance(names, str) else list(names)
     ordered: List[str] = []
@@ -498,23 +509,27 @@ def _template_names(names: Union[str, List[str]], templates: Mapping[str, "Templ
     return ordered
 
 
-def _sources(task_name: str, layers, layer_names, defaults, component, component_name
-             ) -> Dict[str, str]:
-    sources: Dict[str, str] = {key: "defaults" for key in defaults}
+def _sources(
+    task_name: str, layers, layer_names, defaults, component, component_name
+) -> Dict[str, str]:
+    sources: Dict[str, str] = dict.fromkeys(defaults, "defaults")
     for layer, name in zip(layers, layer_names):
         entry = layer.get(task_name, None) if task_name in layer else ...
         if entry is ...:
             continue
         if entry is False or entry is None:
-            sources = {key: "defaults" for key in defaults}
+            sources = dict.fromkeys(defaults, "defaults")
         elif isinstance(entry, dict):
-            sources.update({key: name for key in entry})
+            sources.update(dict.fromkeys(entry, name))
     if component is not None:
         for key in ("env", "tags", "metadata"):
             if getattr(component, key):
                 origin = f"component:{component_name}"
-                sources[key] = origin if key not in sources or sources[key] == origin else \
-                    f"{sources[key]} + {origin}"
+                sources[key] = (
+                    origin
+                    if key not in sources or sources[key] == origin
+                    else f"{sources[key]} + {origin}"
+                )
     return sources
 
 
@@ -557,9 +572,13 @@ def _abs(path: str, base: Path) -> Path:
     return (candidate if candidate.is_absolute() else base / candidate).resolve()
 
 
-def expand(spec: ProjectSpec, config_path: Path, profiles: Sequence[str] = (),
-           plugin_templates: Optional[Mapping[str, Mapping[str, Any]]] = None,
-           environ: Optional[Mapping[str, str]] = None) -> Project:
+def expand(
+    spec: ProjectSpec,
+    config_path: Path,
+    profiles: Sequence[str] = (),
+    plugin_templates: Optional[Mapping[str, Mapping[str, Any]]] = None,
+    environ: Optional[Mapping[str, str]] = None,
+) -> Project:
     config_dir = config_path.resolve().parent
     archive_dir = _abs(spec.archive_dir, config_dir)
     templates: Dict[str, TemplateSpec] = {}
@@ -567,22 +586,33 @@ def expand(spec: ProjectSpec, config_path: Path, profiles: Sequence[str] = (),
         templates[name] = TemplateSpec.model_validate(raw)
     templates.update(spec.templates)
 
-    base_scope = {"project": spec.project, "config_dir": str(config_dir),
-                  "archive_dir": str(archive_dir), "python": sys.executable}
+    base_scope = {
+        "project": spec.project,
+        "config_dir": str(config_dir),
+        "archive_dir": str(archive_dir),
+        "python": sys.executable,
+    }
 
     groups: List[tuple] = [(None, None, spec.tasks, [], [])]
     for name, component in spec.components.items():
         if component.enabled:
-            groups.append((name, component, component.tasks,
-                           _resolve_templates(component.use, templates),
-                           _template_names(component.use, templates)))
+            groups.append(
+                (
+                    name,
+                    component,
+                    component.tasks,
+                    _resolve_templates(component.use, templates),
+                    _template_names(component.use, templates),
+                )
+            )
 
     tasks: Dict[str, Task] = {}
     order: Dict[Optional[str], List[str]] = {}
     for component_name, component, own_tasks, used, used_names in groups:
         layers = [t.tasks for t in used] + [own_tasks]
         layer_names = [f"template:{n}" for n in used_names] + [
-            f"component:{component_name}" if component_name else "tasks"]
+            f"component:{component_name}" if component_name else "tasks"
+        ]
         variables: Dict[str, Any] = dict(spec.vars)
         for template in used:
             variables.update(template.vars)
@@ -592,8 +622,9 @@ def expand(spec: ProjectSpec, config_path: Path, profiles: Sequence[str] = (),
             variables.update(component.vars)
             scope["component.name"] = component_name
             where = f"components.{component_name}"
-            component_path = interpolate(component.path or ".", {**scope, "vars": variables},
-                                         environ, f"{where}.path")
+            component_path = interpolate(
+                component.path or ".", {**scope, "vars": variables}, environ, f"{where}.path"
+            )
             root = _abs(component_path, config_dir)
             scope["component.path"] = str(root)
         for task_name, raw in _merge_tasks(layers).items():
@@ -605,12 +636,19 @@ def expand(spec: ProjectSpec, config_path: Path, profiles: Sequence[str] = (),
                 raw["tags"] = list(dict.fromkeys([*(raw.get("tags") or []), *component.tags]))
                 raw["metadata"] = {**component.metadata, **(raw.get("metadata") or {})}
             task_vars = {**variables, **(raw.get("vars") or {})}
-            task_scope = {**scope, "vars": task_vars, "task.name": task_name, "task.id": task_id}
+            task_scope: Dict[str, Any] = {
+                **scope,
+                "vars": task_vars,
+                "task.name": task_name,
+                "task.id": task_id,
+            }
             try:
                 out_value = raw.get("out") or str(
-                    archive_dir / "out" / (component_name or "_") / task_name)
-                task_scope["out"] = str(_abs(interpolate(out_value, task_scope, environ, where),
-                                             root))
+                    archive_dir / "out" / (component_name or "_") / task_name
+                )
+                task_scope["out"] = str(
+                    _abs(interpolate(out_value, task_scope, environ, where), root)
+                )
                 raw.pop("vars", None)
                 resolved = interpolate(raw, task_scope, environ, where)
             except InterpolationError as exc:
@@ -619,20 +657,30 @@ def expand(spec: ProjectSpec, config_path: Path, profiles: Sequence[str] = (),
                 task_spec = TaskSpec.model_validate({**resolved, "vars": task_vars})
             except ValidationError as exc:
                 raise ConfigError(format_validation_error(exc, f"task '{task_id}'")) from None
-            tasks[task_id] = _build_task(task_id, task_name, component_name, task_spec, root,
-                                         Path(task_scope["out"]))
-            tasks[task_id].sources = _sources(task_name, layers, layer_names, spec.defaults,
-                                              component, component_name)
+            tasks[task_id] = _build_task(
+                task_id, task_name, component_name, task_spec, root, Path(task_scope["out"])
+            )
+            tasks[task_id].sources = _sources(
+                task_name, layers, layer_names, spec.defaults, component, component_name
+            )
             order.setdefault(component_name, []).append(task_id)
 
     _resolve_dependencies(tasks, order, spec)
-    return Project(name=spec.project, spec=spec, config_path=config_path, config_dir=config_dir,
-                   archive_dir=archive_dir, tasks=tasks, profiles=list(profiles),
-                   sinks={name: sink for name, sink in spec.sinks.items() if sink.enabled})
+    return Project(
+        name=spec.project,
+        spec=spec,
+        config_path=config_path,
+        config_dir=config_dir,
+        archive_dir=archive_dir,
+        tasks=tasks,
+        profiles=list(profiles),
+        sinks={name: sink for name, sink in spec.sinks.items() if sink.enabled},
+    )
 
 
-def _build_task(task_id: str, name: str, component: Optional[str], spec: TaskSpec, root: Path,
-                out: Path) -> Task:
+def _build_task(
+    task_id: str, name: str, component: Optional[str], spec: TaskSpec, root: Path, out: Path
+) -> Task:
     if spec.run is not None and spec.argv is not None:
         raise ConfigError(f"task '{task_id}': use either 'run' or 'argv', not both")
     commands: Optional[List[List[str]]] = None
@@ -649,15 +697,22 @@ def _build_task(task_id: str, name: str, component: Optional[str], spec: TaskSpe
     if commands is None and not spec.parse_specs:
         raise ConfigError(f"task '{task_id}': nothing to do (set 'run', 'argv' or 'parse')")
     return Task(
-        id=task_id, name=name, component=component, spec=spec,
-        cwd=_abs(spec.cwd, root) if spec.cwd else root, out=out,
-        timeout=parse_duration(spec.timeout), command=commands, shell_commands=display,
+        id=task_id,
+        name=name,
+        component=component,
+        spec=spec,
+        cwd=_abs(spec.cwd, root) if spec.cwd else root,
+        out=out,
+        timeout=parse_duration(spec.timeout),
+        command=commands,
+        shell_commands=display,
         metadata=dict(spec.metadata),
     )
 
 
-def _match(reference: str, component: Optional[str], tasks: Mapping[str, Task],
-           where: str) -> List[str]:
+def _match(
+    reference: str, component: Optional[str], tasks: Mapping[str, Task], where: str
+) -> List[str]:
     from fnmatch import fnmatchcase
 
     if any(char in reference for char in "*?["):
@@ -670,15 +725,24 @@ def _match(reference: str, component: Optional[str], tasks: Mapping[str, Task],
     raise ConfigError(f"task '{where}': unknown task '{reference}' in needs/after")
 
 
-def _resolve_dependencies(tasks: Dict[str, Task], order: Mapping[Optional[str], List[str]],
-                          spec: ProjectSpec) -> None:
+def _resolve_dependencies(
+    tasks: Dict[str, Task], order: Mapping[Optional[str], List[str]], spec: ProjectSpec
+) -> None:
     for task in tasks.values():
-        task.needs = list(dict.fromkeys(
-            dep for ref in task.spec.needs for dep in _match(ref, task.component, tasks, task.id)
-        ))
-        task.after = list(dict.fromkeys(
-            dep for ref in task.spec.after for dep in _match(ref, task.component, tasks, task.id)
-        ))
+        task.needs = list(
+            dict.fromkeys(
+                dep
+                for ref in task.spec.needs
+                for dep in _match(ref, task.component, tasks, task.id)
+            )
+        )
+        task.after = list(
+            dict.fromkeys(
+                dep
+                for ref in task.spec.after
+                for dep in _match(ref, task.component, tasks, task.id)
+            )
+        )
     for component, ids in order.items():
         if component is not None and spec.components[component].sequential:
             for previous, current in zip(ids, ids[1:]):
@@ -707,7 +771,7 @@ def _check_cycles(tasks: Mapping[str, Task]) -> None:
         if state.get(task_id) == 2:
             return
         if state.get(task_id) == 1:
-            cycle = path[path.index(task_id):] + [task_id]
+            cycle = path[path.index(task_id) :] + [task_id]
             raise ConfigError(f"Dependency cycle: {' -> '.join(cycle)}")
         state[task_id] = 1
         for dep in tasks[task_id].needs + tasks[task_id].after:
@@ -718,9 +782,12 @@ def _check_cycles(tasks: Mapping[str, Task]) -> None:
         visit(task_id, [])
 
 
-def load_project(path: Path, profiles: Sequence[str] = (),
-                 plugin_templates: Optional[Mapping[str, Mapping[str, Any]]] = None,
-                 environ: Optional[Mapping[str, str]] = None) -> Project:
+def load_project(
+    path: Path,
+    profiles: Sequence[str] = (),
+    plugin_templates: Optional[Mapping[str, Mapping[str, Any]]] = None,
+    environ: Optional[Mapping[str, str]] = None,
+) -> Project:
     """Read, validate and expand a v3 configuration (see ``qualix.engine.open_project`` to also
     load its plugins)."""
     spec = load_spec(path, profiles)

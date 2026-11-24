@@ -205,6 +205,8 @@ class Sink:
     # "run": ``close`` publishes at the end of every run that produced events.
     # "manual": only with ``qualix publish`` (set per sink with ``when`` in the configuration).
     when: str = "run"
+    # Private: routes the sink's progress messages, set by the runner.
+    _qualix_log: Any = None
 
     def task_started(self, task_id: str) -> None:
         """A task is about to run (hook for notifications)."""
@@ -219,9 +221,16 @@ class Sink:
         pass
 
 
-def ui(*, group: Optional[str] = None, order: Optional[int] = None, advanced: bool = False,
-       widget: Optional[str] = None, options_from: Optional[str] = None,
-       placeholder: Optional[str] = None, **extra: Any) -> Dict[str, Any]:
+def ui(
+    *,
+    group: Optional[str] = None,
+    order: Optional[int] = None,
+    advanced: bool = False,
+    widget: Optional[str] = None,
+    options_from: Optional[str] = None,
+    placeholder: Optional[str] = None,
+    **extra: Any,
+) -> Dict[str, Any]:
     """Presentation hints for an option, for front ends generating forms from the schema::
 
         source_root: Optional[str] = Field(default=None, description="...", format="path",
@@ -234,8 +243,13 @@ def ui(*, group: Optional[str] = None, order: Optional[int] = None, advanced: bo
     ``SecretStr`` fields are marked ``writeOnly`` (never displayed back).
     """
     hints: Dict[str, Any] = {"x-ui-advanced": True} if advanced else {}
-    for key, value in (("group", group), ("order", order), ("widget", widget),
-                       ("options-from", options_from), ("placeholder", placeholder)):
+    for key, value in (
+        ("group", group),
+        ("order", order),
+        ("widget", widget),
+        ("options-from", options_from),
+        ("placeholder", placeholder),
+    ):
         if value is not None:
             hints[f"x-ui-{key}"] = value
     hints.update(extra)
@@ -295,6 +309,7 @@ class QualixApp:
 
     def report_type(self, name: str) -> ReportType:
         return self.report_types.get(name) or ReportType()
+
 
 from qualix.api import records  # noqa: E402  (helpers building shared records)
 from qualix.api.parsers import (  # noqa: E402

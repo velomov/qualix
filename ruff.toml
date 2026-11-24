@@ -1,0 +1,40 @@
+# Lint and format rules for every Python package of the repository (ruff replaces flake8, isort
+# and black). Run: ruff check . && ruff format --check .
+line-length = 100
+target-version = "py39"
+extend-exclude = ["docs/archive", "dev/db", "qualix-web/frontend", "**/.venv"]
+
+[lint]
+select = [
+    "E", "W",   # pycodestyle
+    "F",        # pyflakes: unused names, undefined names...
+    "I",        # import order (isort)
+    "B",        # bugbear: likely bugs
+    "UP",       # pyupgrade: syntax of the supported Python versions
+    "C4",       # comprehensions
+    "RUF100",   # unused noqa
+]
+ignore = [
+    # Type-hint style: `X | None` breaks pydantic models at runtime on Python 3.9 (supported),
+    # and List[str] -> list[str] alone is churn. Revisit when 3.9 support ends.
+    "UP006", "UP007", "UP035", "UP045",
+]
+
+[lint.flake8-bugbear]
+# The typer/FastAPI idiom: parameters declared with a call in the default value
+extend-immutable-calls = ["typer.Option", "typer.Argument", "fastapi.Depends", "fastapi.Query",
+                          "fastapi.Body", "fastapi.Header"]
+
+[lint.isort]
+known-first-party = ["qualix", "qualix_cli", "qualix_web", "qualix_junit", "qualix_gcov",
+                     "qualix_cppcheck", "qualix_lizard", "qualix_gcc", "qualix_graphviz",
+                     "qualix_confluence", "tests"]
+
+[lint.per-file-ignores]
+# Tests embed report fixtures and SQL queries as literal lines
+"**/tests/**" = ["B011", "E501"]
+# The BI views are SQL text, more readable unwrapped
+"qualix-core/src/qualix/reports/store.py" = ["E501"]
+
+[format]
+quote-style = "double"

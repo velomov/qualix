@@ -125,7 +125,8 @@ def load_store(url: str, project: str) -> List[ReportEvent]:
     if not isinstance(store, SqlReportStore) or not is_database_url(store.url):
         raise ValueError("report_store_url must be a database URL")
     return _validated(
-        [ReportEvent.model_validate(item) for item in store.load(project) if rendered(item)], project
+        [ReportEvent.model_validate(item) for item in store.load(project) if rendered(item)],
+        project,
     )
 
 
@@ -176,10 +177,14 @@ def metrics(events: List[ReportEvent]) -> dict:
     blocked_events = latest(events, "blocked")
     blocked_modules = {event.module for event in blocked_events}
     # Report root causes only: a dependency that was itself blocked is not the reason.
-    blocked = sorted({
-        dep for event in blocked_events for dep in event.data.blocked_by
-        if dep not in blocked_modules
-    }) or sorted({dep for event in blocked_events for dep in event.data.blocked_by})
+    blocked = sorted(
+        {
+            dep
+            for event in blocked_events
+            for dep in event.data.blocked_by
+            if dep not in blocked_modules
+        }
+    ) or sorted({dep for event in blocked_events for dep in event.data.blocked_by})
     status = "NOT RUN"
     if blocked and not counts["total"]:
         status = "BLOCKED"

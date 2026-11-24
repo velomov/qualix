@@ -5,10 +5,11 @@ from __future__ import annotations
 import os
 import re
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, Tuple
+from typing import Dict, Iterable, List, Optional, Set, Tuple
 
-_SECRET_NAME = re.compile(r"(TOKEN|PASSWORD|PASSWD|SECRET|API_?KEY|PRIVATE_?KEY|CREDENTIAL)",
-                          re.IGNORECASE)
+_SECRET_NAME = re.compile(
+    r"(TOKEN|PASSWORD|PASSWD|SECRET|API_?KEY|PRIVATE_?KEY|CREDENTIAL)", re.IGNORECASE
+)
 MASK = "••••••"
 
 
@@ -35,7 +36,7 @@ class Redactor:
         self.env_files = list(env_files)
 
     def secrets(self) -> List[str]:
-        found = set()
+        found: Set[str] = set()
         for path in self.env_files:
             found.update(v for v in _dotenv_values(path).values() if len(v) >= 6)
         found.update(v for k, v in os.environ.items() if _SECRET_NAME.search(k) and len(v) >= 6)
@@ -71,7 +72,7 @@ def read_chunk(path: Path, offset: int, limit: int, finished: bool) -> Tuple[str
     reached_end = offset + len(data) >= size
     if not (finished and reached_end):
         cut = data.rfind(b"\n")
-        data = data[:cut + 1] if cut >= 0 else (data if len(data) >= limit else b"")
+        data = data[: cut + 1] if cut >= 0 else (data if len(data) >= limit else b"")
     next_offset = offset + len(data)
     complete = finished and next_offset >= size
     return data.decode("utf-8", errors="replace"), next_offset, size, complete

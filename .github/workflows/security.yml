@@ -1,0 +1,40 @@
+name: Security audit
+
+# Known vulnerabilities in the dependencies. Weekly rather than on every push: a new advisory
+# should not fail an unrelated pull request.
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    name: Python dependencies (pip-audit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: make install
+      # pip-audit runs from its own environment (pipx) and audits this one, so its own
+      # dependencies are not reported. The local qualix packages are not on PyPI: skipped.
+      - run: >-
+          PIPAPI_PYTHON_LOCATION="$(which python)"
+          pipx run --spec "pip-audit==2.10.1" pip-audit --skip-editable --progress-spinner off
+
+  frontend:
+    name: Frontend dependencies (npm audit)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: qualix-web/frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - run: npm audit --omit=dev --audit-level=high

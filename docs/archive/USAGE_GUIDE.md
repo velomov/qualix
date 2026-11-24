@@ -304,19 +304,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v2
-      
+
       - name: Setup Python
         uses: actions/setup-python@v2
         with:
           python-version: '3.10'
-      
+
       - name: Install Qualix
         run: |
           pip install qualix
-      
+
       - name: Run Fast Tests
         run: qualix run --config qualix.json --tag fast
-      
+
       - name: Run All Tests (on main)
         if: github.ref == 'refs/heads/main'
         run: qualix run --config qualix.json

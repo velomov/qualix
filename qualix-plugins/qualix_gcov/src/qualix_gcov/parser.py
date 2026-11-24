@@ -22,10 +22,16 @@ def function_coverage(file_info: Dict[str, Any]) -> List[Dict[str, Any]]:
         name = line.get("function_name")
         if not name:
             continue
-        entry = per_function.setdefault(name, {
-            "first_line": line.get("line_number"), "lines_total": 0, "lines_covered": 0,
-            "branches_total": 0, "branches_covered": 0,
-        })
+        entry = per_function.setdefault(
+            name,
+            {
+                "first_line": line.get("line_number"),
+                "lines_total": 0,
+                "lines_covered": 0,
+                "branches_total": 0,
+                "branches_covered": 0,
+            },
+        )
         entry["lines_total"] += 1
         entry["lines_covered"] += 1 if line.get("count", 0) > 0 else 0
         for branch in line.get("branches", []):
@@ -39,28 +45,48 @@ def function_coverage(file_info: Dict[str, Any]) -> List[Dict[str, Any]]:
             continue
         listed.add(name)
         counts = per_function.get(name, {})
-        rows.append({
-            "name": name,
-            "start_line": function.get("lineno") or counts.get("first_line"),
-            "execution_count": function.get("execution_count"),
-            **{key: counts.get(key, 0) for key in
-               ("lines_total", "lines_covered", "branches_total", "branches_covered")},
-        })
+        rows.append(
+            {
+                "name": name,
+                "start_line": function.get("lineno") or counts.get("first_line"),
+                "execution_count": function.get("execution_count"),
+                **{
+                    key: counts.get(key, 0)
+                    for key in (
+                        "lines_total",
+                        "lines_covered",
+                        "branches_total",
+                        "branches_covered",
+                    )
+                },
+            }
+        )
     for name, counts in per_function.items():  # older gcovr: no functions list
         if name not in listed:
-            rows.append({
-                "name": name,
-                "start_line": counts["first_line"],
-                "execution_count": None,
-                **{key: counts[key] for key in
-                   ("lines_total", "lines_covered", "branches_total", "branches_covered")},
-            })
+            rows.append(
+                {
+                    "name": name,
+                    "start_line": counts["first_line"],
+                    "execution_count": None,
+                    **{
+                        key: counts[key]
+                        for key in (
+                            "lines_total",
+                            "lines_covered",
+                            "branches_total",
+                            "branches_covered",
+                        )
+                    },
+                }
+            )
     return sorted(rows, key=lambda row: (row["start_line"] or 0, row["name"]))
 
 
-def parse_gcovr_json(coverage_file: str, coverage_root: str, source_root: Optional[str] = None) -> List[Dict[str, Any]]:
+def parse_gcovr_json(
+    coverage_file: str, coverage_root: str, source_root: Optional[str] = None
+) -> List[Dict[str, Any]]:
     try:
-        with open(coverage_file, "r") as f:
+        with open(coverage_file) as f:
             data = json.load(f)
 
         results: List[Dict[str, Any]] = []
@@ -76,30 +102,24 @@ def parse_gcovr_json(coverage_file: str, coverage_root: str, source_root: Option
                 lines = file_info.get("lines", [])
                 lines_total = file_info.get("lines_total", len(lines))
                 lines_covered = file_info.get(
-                    "lines_covered",
-                    sum(1 for ln in lines if ln.get("count", 0) > 0)
+                    "lines_covered", sum(1 for ln in lines if ln.get("count", 0) > 0)
                 )
                 line_coverage = file_info.get(
-                    "line_coverage",
-                    (lines_covered / lines_total) if lines_total else 0.0
+                    "line_coverage", (lines_covered / lines_total) if lines_total else 0.0
                 )
 
                 branches_total = file_info.get(
-                    "branches_total",
-                    sum(len(ln.get("branches", [])) for ln in lines)
+                    "branches_total", sum(len(ln.get("branches", [])) for ln in lines)
                 )
                 branches_covered = file_info.get(
                     "branches_covered",
                     sum(
-                        1
-                        for ln in lines
-                        for br in ln.get("branches", [])
-                        if br.get("count", 0) > 0
-                    )
+                        1 for ln in lines for br in ln.get("branches", []) if br.get("count", 0) > 0
+                    ),
                 )
                 branch_coverage = file_info.get(
                     "branch_coverage",
-                    (branches_covered / branches_total) if branches_total else 0.0
+                    (branches_covered / branches_total) if branches_total else 0.0,
                 )
 
                 # Function metrics: derive by tracking runs of function_name across lines
@@ -115,7 +135,7 @@ def parse_gcovr_json(coverage_file: str, coverage_root: str, source_root: Option
 
                     for ln in lines:
                         fname = ln.get("function_name")
-                        # Start a new function when the name changes (handles overloads with same name at different locations)
+                        # A new function starts when the name changes
                         if fname and fname != current_func:
                             if current_func is not None:
                                 functions_total += 1
@@ -135,25 +155,29 @@ def parse_gcovr_json(coverage_file: str, coverage_root: str, source_root: Option
                             functions_covered += 1
 
                 if function_rate is None:
-                    function_rate = (functions_covered / functions_total) if functions_total else 0.0
+                    function_rate = (
+                        (functions_covered / functions_total) if functions_total else 0.0
+                    )
 
-                results.append({
-                    "file": file_path,
-                    "lines_covered": lines_covered,
-                    "lines_total": lines_total,
-                    "line_coverage": line_coverage,
-                    "branches_covered": branches_covered,
-                    "branches_total": branches_total,
-                    "branch_coverage": branch_coverage,
-                    "functions_covered": functions_covered,
-                    "functions_total": functions_total,
-                    "function_rate": function_rate,
-                    "source_file": coverage_file,
-                    "timestamp": datetime.now(timezone.utc).isoformat(),
-                    # Per-file/per-function detail for the report_coverage table.
-                    "coverage_path": normalize_path(file_path, base_dir, root),
-                    "coverage_functions": function_coverage(file_info),
-                })
+                results.append(
+                    {
+                        "file": file_path,
+                        "lines_covered": lines_covered,
+                        "lines_total": lines_total,
+                        "line_coverage": line_coverage,
+                        "branches_covered": branches_covered,
+                        "branches_total": branches_total,
+                        "branch_coverage": branch_coverage,
+                        "functions_covered": functions_covered,
+                        "functions_total": functions_total,
+                        "function_rate": function_rate,
+                        "source_file": coverage_file,
+                        "timestamp": datetime.now(timezone.utc).isoformat(),
+                        # Per-file/per-function detail for the report_coverage table.
+                        "coverage_path": normalize_path(file_path, base_dir, root),
+                        "coverage_functions": function_coverage(file_info),
+                    }
+                )
 
         return results
 
@@ -169,7 +193,8 @@ class GcovOptions(Options):
         json_schema_extra=ui(format="path", group="Paths"),
     )
     source_root: Optional[str] = Field(
-        default=None, description="Stored paths are relative to it (default: the git work tree)",
+        default=None,
+        description="Stored paths are relative to it (default: the git work tree)",
         json_schema_extra=ui(format="path", group="Paths", advanced=True),
     )
 

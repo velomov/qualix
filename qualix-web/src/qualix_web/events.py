@@ -10,7 +10,7 @@ from typing import Any, List, Tuple
 class Subscription:
     def __init__(self, loop: asyncio.AbstractEventLoop, maxsize: int = 10000) -> None:
         self.loop = loop
-        self.queue: "asyncio.Queue[Any]" = asyncio.Queue(maxsize=maxsize)
+        self.queue: asyncio.Queue[Any] = asyncio.Queue(maxsize=maxsize)
         self.overflowed = False
 
     def push(self, item: Any) -> None:

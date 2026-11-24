@@ -10,8 +10,8 @@ import time
 import pytest
 from typer.testing import CliRunner
 
-from qualix_cli import app as cli
 from qualix.engine.protocol import PROTOCOL_VERSION, ProtocolMessage, protocol_schema
+from qualix_cli import app as cli
 from tests.conftest import DATA, write
 
 PLUGIN = str(DATA / "plugins" / "counting.py")
@@ -32,16 +32,25 @@ def messages(output: str):
 @pytest.fixture
 def project(workspace, monkeypatch):
     monkeypatch.setenv("XDG_CACHE_HOME", str(workspace.root / "cache"))
-    return workspace.config({
-        "plugins": [PLUGIN],
-        "components": {"a": {"tasks": {
-            "build": {"run": "echo built >> builds.txt"},
-            "test": {"run": "echo ok > result.txt", "needs": ["build"],
-                     "parse": {"with": "count"}},
-            "package": {"run": "true", "needs": ["test"]},
-            "lint": {"run": "exit 1"},
-        }}},
-    })
+    return workspace.config(
+        {
+            "plugins": [PLUGIN],
+            "components": {
+                "a": {
+                    "tasks": {
+                        "build": {"run": "echo built >> builds.txt"},
+                        "test": {
+                            "run": "echo ok > result.txt",
+                            "needs": ["build"],
+                            "parse": {"with": "count"},
+                        },
+                        "package": {"run": "true", "needs": ["test"]},
+                        "lint": {"run": "exit 1"},
+                    }
+                }
+            },
+        }
+    )
 
 
 def run_jsonl(project, *args):
@@ -64,8 +73,7 @@ def test_run_stream_is_complete_and_valid(project):
     for m in stream:
         if m["type"] == "task_started":
             assert m["log"].endswith(m["task"].replace(":", "__") + ".log")
-    assert stream[-1]["status"] == "failed" and stream[-1]["counts"] == {"success": 3,
-                                                                       "failed": 1}
+    assert stream[-1]["status"] == "failed" and stream[-1]["counts"] == {"success": 3, "failed": 1}
 
 
 def test_errors_are_reported_in_the_stream(workspace):
@@ -104,7 +112,8 @@ def test_reuse_skips_unchanged_dependencies_only(project, workspace):
 def test_run_manifests(project, workspace):
     run_jsonl(project, "--run-id", "20260101-000000-000001")
     manifest = json.loads(
-        (workspace.root / ".qualix" / "runs" / "20260101-000000-000001.json").read_text())
+        (workspace.root / ".qualix" / "runs" / "20260101-000000-000001.json").read_text()
+    )
     assert manifest["status"] == "failed" and manifest["project"] == "demo"
     assert manifest["selection"] == ["a:build", "a:test", "a:package", "a:lint"]
     assert manifest["tasks"]["a:lint"]["status"] == "failed" and manifest["finished"]
@@ -114,8 +123,10 @@ def test_dry_run_json_plan(project):
     result = invoke("run", "-c", project, "a:test", "--dry-run", "--format", "jsonl", "--reuse")
     document = json.loads(result.stdout)
     assert document["kind"] == "plan"
-    assert [(t["id"], t["reuse"]) for t in document["tasks"]] == [("a:build", True),
-                                                                   ("a:test", False)]
+    assert [(t["id"], t["reuse"]) for t in document["tasks"]] == [
+        ("a:build", True),
+        ("a:test", False),
+    ]
 
 
 def test_graph_formats(project):
@@ -128,14 +139,19 @@ def test_graph_formats(project):
     task = next(t for t in document["tasks"] if t["id"] == "a:test")
     assert task["parse"] == [{"with": "count", "files": []}] and task["sources"]["needs"]
     assert "a:package" not in json.dumps(
-        json.loads(invoke("graph", "a:test", "-c", project).stdout)["tasks"])
+        json.loads(invoke("graph", "a:test", "-c", project).stdout)["tasks"]
+    )
     assert "n_a_build -> n_a_test;" in invoke("graph", "-c", project, "-f", "dot").stdout
     assert "n_a_package -.-> n_a_lint" in invoke("graph", "-c", project, "-f", "mermaid").stdout
 
 
 def test_check_json_structured_errors(workspace):
-    path = workspace.config({"plugins": [PLUGIN], "tasks": {
-        "t": {"run": "true", "parse": {"with": "count", "wrod": 1}}}})
+    path = workspace.config(
+        {
+            "plugins": [PLUGIN],
+            "tasks": {"t": {"run": "true", "parse": {"with": "count", "wrod": 1}}},
+        }
+    )
     result = invoke("check", "-c", path, "-f", "json")
     document = json.loads(result.stdout)
     assert result.exit_code == 1 and document["valid"] is False
@@ -154,8 +170,7 @@ def test_check_json_structured_errors(workspace):
 def test_list_show_plugins_and_schema(project):
     tasks = json.loads(invoke("list", "-c", project, "-f", "json").stdout)["tasks"]
     assert [t["id"] for t in tasks] == ["a:build", "a:test", "a:package", "a:lint"]
-    shown = json.loads(invoke("show", "a:test", "-c", project, "-f", "json",
-                              "--provenance").stdout)
+    shown = json.loads(invoke("show", "a:test", "-c", project, "-f", "json", "--provenance").stdout)
     assert shown["a:test"]["sources"]["parse"] == "component:a"
     plugins = json.loads(invoke("plugins", "-c", project, "-f", "json").stdout)
     count = next(p for p in plugins["parsers"] if p["name"] == "count")
@@ -170,9 +185,22 @@ def test_list_show_plugins_and_schema(project):
 def test_sigterm_cancels_cleanly(workspace):
     path = workspace.config({"tasks": {"slow": {"run": "echo $$ > pid; exec sleep 60"}}})
     process = subprocess.Popen(
-        [sys.executable, "-m", "qualix_cli", "run", "-c", str(path), "--format", "jsonl",
-         "--no-lock"], stdout=subprocess.PIPE, text=True, cwd=workspace.root,
-        env={**os.environ, "XDG_CACHE_HOME": str(workspace.root / "cache")})
+        [
+            sys.executable,
+            "-m",
+            "qualix_cli",
+            "run",
+            "-c",
+            str(path),
+            "--format",
+            "jsonl",
+            "--no-lock",
+        ],
+        stdout=subprocess.PIPE,
+        text=True,
+        cwd=workspace.root,
+        env={**os.environ, "XDG_CACHE_HOME": str(workspace.root / "cache")},
+    )
     pid_file = workspace.root / "pid"
     deadline = time.time() + 15
     while not pid_file.exists() and time.time() < deadline:

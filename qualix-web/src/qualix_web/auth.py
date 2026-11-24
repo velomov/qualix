@@ -26,7 +26,7 @@ from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from qualix_web.settings import ROLES, Settings
 
 COOKIE = "qualix_session"
-_SCRYPT = {"n": 2 ** 14, "r": 8, "p": 1}
+_SCRYPT = {"n": 2**14, "r": 8, "p": 1}
 
 
 @dataclass(frozen=True)
@@ -38,17 +38,23 @@ class User:
         return ROLES.index(self.role) >= ROLES.index(role)
 
     def document(self, mode: str) -> Dict[str, object]:
-        return {"user": self.name, "role": self.role, "auth": mode,
-                "can": {"run": self.has("operator"), "edit": self.has("admin")}}
+        return {
+            "user": self.name,
+            "role": self.role,
+            "auth": mode,
+            "can": {"run": self.has("operator"), "edit": self.has("admin")},
+        }
 
 
 # -- passwords ------------------------------------------------------------------------------------
+
 
 def hash_password(password: str) -> str:
     salt = secrets.token_bytes(16)
     digest = hashlib.scrypt(password.encode(), salt=salt, dklen=32, **_SCRYPT)
     return "scrypt${n}${r}${p}${salt}${digest}".format(
-        **_SCRYPT, salt=base64.b64encode(salt).decode(), digest=base64.b64encode(digest).decode())
+        **_SCRYPT, salt=base64.b64encode(salt).decode(), digest=base64.b64encode(digest).decode()
+    )
 
 
 def verify_password(password: str, stored: str) -> bool:
@@ -56,8 +62,9 @@ def verify_password(password: str, stored: str) -> bool:
         scheme, n, r, p, salt, digest = stored.split("$")
         if scheme != "scrypt":
             return False
-        computed = hashlib.scrypt(password.encode(), salt=base64.b64decode(salt), dklen=32,
-                                  n=int(n), r=int(r), p=int(p))
+        computed = hashlib.scrypt(
+            password.encode(), salt=base64.b64decode(salt), dklen=32, n=int(n), r=int(r), p=int(p)
+        )
         return hmac.compare_digest(computed, base64.b64decode(digest))
     except (ValueError, TypeError):
         return False
@@ -85,8 +92,15 @@ class UserStore:
     def set(self, name: str, password: Optional[str], role: str) -> None:
         if role not in ROLES:
             raise ValueError(f"role must be one of {', '.join(ROLES)}")
-        if not name or len(name) > 64 or not name.replace("-", "").replace(".", "").replace(
-                "_", "").replace("@", "").isalnum():
+        if (
+            not name
+            or len(name) > 64
+            or not name.replace("-", "")
+            .replace(".", "")
+            .replace("_", "")
+            .replace("@", "")
+            .isalnum()
+        ):
             raise ValueError("invalid user name")
         with self._lock:
             users = self._read()
@@ -111,8 +125,10 @@ class UserStore:
             return True
 
     def list(self) -> List[Dict[str, str]]:
-        return [{"user": name, "role": entry.get("role", "viewer")}
-                for name, entry in sorted(self._read().items())]
+        return [
+            {"user": name, "role": entry.get("role", "viewer")}
+            for name, entry in sorted(self._read().items())
+        ]
 
     def authenticate(self, name: str, password: str) -> Optional[User]:
         entry = self._read().get(name)
@@ -130,11 +146,12 @@ class UserStore:
 
 # -- requests -------------------------------------------------------------------------------------
 
+
 class Authenticator:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
         self.mode = settings.auth
-        self.users = UserStore(settings.users_file)
+        self.users = UserStore(settings.users_path)
         self.serializer = URLSafeTimedSerializer(settings.session_key(), salt="qualix-session")
         self._attempts: Dict[str, List[float]] = {}
         self._attempts_lock = threading.Lock()
@@ -165,9 +182,13 @@ class Authenticator:
         name = request.headers.get(self.settings.proxy_user_header, "").strip()
         if not name:
             raise HTTPException(401, "No user from the proxy")
-        groups = [g.strip() for g in
-                  request.headers.get(self.settings.proxy_groups_header, "").replace(";", ",")
-                  .split(",") if g.strip()]
+        groups = [
+            g.strip()
+            for g in request.headers.get(self.settings.proxy_groups_header, "")
+            .replace(";", ",")
+            .split(",")
+            if g.strip()
+        ]
         roles = [self.settings.role_map[g] for g in groups if g in self.settings.role_map]
         if self.settings.proxy_default_role != "none":
             roles.append(self.settings.proxy_default_role)
@@ -186,8 +207,11 @@ class Authenticator:
             recent.append(time.time())
             self._attempts[client] = recent
         if not self.users.list():
-            raise HTTPException(401, "No users yet: create one on the server with "
-                                     "'qualix-web user add NAME --role admin'")
+            raise HTTPException(
+                401,
+                "No users yet: create one on the server with "
+                "'qualix-web user add NAME --role admin'",
+            )
         user = self.users.authenticate(name, password)
         if user is None:
             raise HTTPException(401, "Wrong user name or password")

@@ -24,14 +24,21 @@ def test_project_graph_plugins_check_schema(client):
 
 
 def test_plan_and_request_validation(client):
-    plan = client.post("/api/v1/runs/plan", headers=HEADERS,
-                       json={"selectors": ["lib:test"], "reuse": True}).json()
-    assert [(t["id"], t["reuse"]) for t in plan["tasks"]] == [("lib:build", True),
-                                                               ("lib:test", False)]
+    plan = client.post(
+        "/api/v1/runs/plan", headers=HEADERS, json={"selectors": ["lib:test"], "reuse": True}
+    ).json()
+    assert [(t["id"], t["reuse"]) for t in plan["tasks"]] == [
+        ("lib:build", True),
+        ("lib:test", False),
+    ]
     response = client.post("/api/v1/runs/plan", headers=HEADERS, json={"selectors": ["nope"]})
     assert response.status_code == 422 and "No task matches" in response.json()["detail"]
-    for body in ({"selectors": ["--no-lock"]}, {"reuse": "../x"}, {"mode": "everything"},
-                 {"extra": 1}):
+    for body in (
+        {"selectors": ["--no-lock"]},
+        {"reuse": "../x"},
+        {"mode": "everything"},
+        {"extra": 1},
+    ):
         assert client.post("/api/v1/runs", headers=HEADERS, json=body).status_code == 422
 
 
@@ -40,7 +47,9 @@ def test_run_lifecycle_events_logs_and_session(client):
     detail = wait_run(client, run_id)
     assert detail["run"]["status"] == "success" and detail["run"]["source"] == "web"
     assert {k: v["status"] for k, v in detail["tasks"].items()} == {
-        "lib:build": "success", "lib:test": "success"}
+        "lib:build": "success",
+        "lib:test": "success",
+    }
     assert detail["tasks"]["lib:test"]["records"] == 1
     assert detail["sinks"]["history"]["status"] == "success"
     # the event stream replays everything for a finished run, ids increasing from 1
@@ -49,8 +58,9 @@ def test_run_lifecycle_events_logs_and_session(client):
     assert [e["event"] for e in events][:2] == ["run_queued", "run_started"]
     assert events[-1]["event"] == "run_finished"
     assert [int(e["id"]) for e in events] == list(range(1, len(events) + 1))
-    with client.stream("GET", f"/api/v1/runs/{run_id}/events",
-                       headers={"Last-Event-ID": str(len(events) - 1)}) as response:
+    with client.stream(
+        "GET", f"/api/v1/runs/{run_id}/events", headers={"Last-Event-ID": str(len(events) - 1)}
+    ) as response:
         assert [e["event"] for e in sse_events(response)] == ["run_finished"]
     # logs are redacted (the token comes from the project's .env)
     log = client.get(f"/api/v1/runs/{run_id}/tasks/lib:build/log").json()
@@ -110,9 +120,24 @@ def test_queue_limits_and_cancelling_queued_runs(project):
 
 
 def test_runs_started_from_a_terminal_are_listed(client, project):
-    subprocess.run([sys.executable, "-m", "qualix_cli", "run", "lib:build", "-c", str(project),
-                    "--run-id", "20000101-000000-cli000", "--no-sinks"], check=True,
-                   capture_output=True, cwd=project.parent, env=os.environ)
+    subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "qualix_cli",
+            "run",
+            "lib:build",
+            "-c",
+            str(project),
+            "--run-id",
+            "20000101-000000-cli000",
+            "--no-sinks",
+        ],
+        check=True,
+        capture_output=True,
+        cwd=project.parent,
+        env=os.environ,
+    )
     runs = client.get("/api/v1/runs").json()
     cli_run = next(r for r in runs if r["run_id"] == "20000101-000000-cli000")
     assert cli_run["source"] == "cli" and cli_run["status"] == "success"
@@ -124,9 +149,23 @@ def test_runs_started_from_a_terminal_are_listed(client, project):
 
 
 def test_logs_outside_the_archive_are_not_served(client, project):
-    subprocess.run([sys.executable, "-m", "qualix_cli", "run", "lib:build", "-c", str(project),
-                    "--run-id", "20000101-000000-evil00", "--no-sinks"], check=True,
-                   capture_output=True, cwd=project.parent)
+    subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "qualix_cli",
+            "run",
+            "lib:build",
+            "-c",
+            str(project),
+            "--run-id",
+            "20000101-000000-evil00",
+            "--no-sinks",
+        ],
+        check=True,
+        capture_output=True,
+        cwd=project.parent,
+    )
     manifest = project.parent / ".qualix" / "runs" / "20000101-000000-evil00.json"
     data = json.loads(manifest.read_text())
     data["tasks"]["lib:build"]["log"] = "/etc/passwd"
@@ -152,8 +191,12 @@ def test_operations_endpoints(client):
     assert client.get("/readyz").json()["status"] == "ready"
     run_id = start(client, selectors=["lib:build"])
     wait_run(client, run_id)
-    wait_for(lambda: 'qualix_web_runs_total{status="success"} 1' in client.get("/metrics").text
-             and "qualix_web_runs_active 0" in client.get("/metrics").text)
+    wait_for(
+        lambda: (
+            'qualix_web_runs_total{status="success"} 1' in client.get("/metrics").text
+            and "qualix_web_runs_active 0" in client.get("/metrics").text
+        )
+    )
     assert "qualix_web_http_requests_total" in client.get("/metrics").text
 
 

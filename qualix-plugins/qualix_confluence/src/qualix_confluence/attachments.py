@@ -8,10 +8,15 @@ from typing import List, Optional, TypedDict
 from .reports import ReportEvent
 
 
-class RawAttachment(TypedDict):
+class Attachment(TypedDict):
+    """A file uploaded to a page (a chart, or a raw report)."""
+
     filename: str
     content: bytes
     sha256: str
+
+
+class RawAttachment(Attachment):
     label: str
     module: str
     timestamp: str
@@ -23,7 +28,12 @@ def collect_reports(
     events: List[ReportEvent], report_file: Optional[str] = None, root: Optional[str] = None
 ) -> List[RawAttachment]:
     """Relative snapshot paths resolve against ``root``, else the report file's directory."""
-    base = Path(root).resolve() if root else Path(report_file).resolve().parent
+    if root:
+        base = Path(root).resolve()
+    elif report_file:
+        base = Path(report_file).resolve().parent
+    else:
+        raise ValueError("raw_reports_directory is needed to find raw report snapshots")
     attachments: List[RawAttachment] = []
     for event in sorted(events, key=lambda item: (item.timestamp, item.event_id), reverse=True):
         for report in event.raw_reports:

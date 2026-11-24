@@ -23,7 +23,9 @@ DEFAULT_REPORT_PATTERN = "**/*.diag.json"
 DEFAULT_TARGET_PATTERN = r"CMakeFiles/([^/]+)\.dir/"
 
 
-def build_target_of(path: str, target_pattern: Optional[str] = DEFAULT_TARGET_PATTERN) -> Optional[str]:
+def build_target_of(
+    path: str, target_pattern: Optional[str] = DEFAULT_TARGET_PATTERN
+) -> Optional[str]:
     if not target_pattern:
         return None
     match = re.search(target_pattern, Path(path).as_posix())
@@ -47,16 +49,18 @@ def parse_gcc_json(
         if not isinstance(diagnostic, dict):
             raise ValueError(f"{path}: unexpected diagnostic entry {diagnostic!r}")
         caret = ((diagnostic.get("locations") or [{}])[0] or {}).get("caret") or {}
-        records.append(make_build_diagnostic(
-            tool="gcc",
-            message=diagnostic.get("message") or "",
-            tool_severity=diagnostic.get("kind"),
-            rule_id=diagnostic.get("option"),
-            file=caret.get("file"),
-            line=caret.get("line"),
-            column=caret.get("column"),
-            build_target=target,
-        ))
+        records.append(
+            make_build_diagnostic(
+                tool="gcc",
+                message=diagnostic.get("message") or "",
+                tool_severity=diagnostic.get("kind"),
+                rule_id=diagnostic.get("option"),
+                file=caret.get("file"),
+                line=caret.get("line"),
+                column=caret.get("column"),
+                build_target=target,
+            )
+        )
     return records
 
 
@@ -66,8 +70,11 @@ class GccOptions(BuildOptions):
         description="Regex on each file's path; group 1 is the build target (empty: none)",
         json_schema_extra=ui(format="regex", advanced=True),
     )
-    tool_version: Optional[str] = Field(default=None, description="GCC version (not in its JSON)",
-                                        json_schema_extra=ui(advanced=True))
+    tool_version: Optional[str] = Field(
+        default=None,
+        description="GCC version (not in its JSON)",
+        json_schema_extra=ui(advanced=True),
+    )
 
 
 class GccParser(BuildDiagnosticsParser):

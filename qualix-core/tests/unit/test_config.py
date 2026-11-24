@@ -16,6 +16,7 @@ def config(tmp_path, body: str, name: str = "qualix.yaml"):
 
 # -- interpolation --------------------------------------------------------------------------------
 
+
 def test_interpolation_rules():
     scope = {"vars": {"root": "/src", "lib": "${root}/lib"}, "component.name": "a"}
     env = {"HOME_DIR": "/home/x"}
@@ -44,9 +45,12 @@ def test_durations():
 
 # -- expansion ------------------------------------------------------------------------------------
 
+
 def test_templates_defaults_and_overrides(tmp_path):
     (tmp_path / "libs" / "a").mkdir(parents=True)
-    path = config(tmp_path, """
+    path = config(
+        tmp_path,
+        """
 vars: {flags: -O2}
 defaults: {timeout: 5m}
 templates:
@@ -63,7 +67,8 @@ components:
     use: c
     vars: {flags: -O3}
     tasks: {lint: false, test: {timeout: 30}}
-""")
+""",
+    )
     project = load_project(path)
     a_build, b_build = project.tasks["a:build"], project.tasks["b:build"]
     assert a_build.shell_commands == ["make CFLAGS=-O0"]
@@ -74,26 +79,33 @@ components:
     assert "b:lint" not in project.tasks and "a:lint" in project.tasks
     assert project.tasks["a:test"].needs == ["a:build"]
     assert project.tasks["a:test"].spec.parse_specs[0].files == str(
-        tmp_path / ".qualix" / "out" / "a" / "test" / "r.txt")
+        tmp_path / ".qualix" / "out" / "a" / "test" / "r.txt"
+    )
     assert project.tasks["a:lint"].after == ["a:test"]  # declaration order, not blocking
 
 
 def test_template_inheritance_and_cycles(tmp_path):
-    path = config(tmp_path, """
+    path = config(
+        tmp_path,
+        """
 templates:
   base: {tasks: {build: {run: make}}}
   full: {use: base, tasks: {test: {run: make test, needs: [build]}}}
 components:
   a: {use: full}
-""")
+""",
+    )
     assert set(load_project(path).tasks) == {"a:build", "a:test"}
-    path = config(tmp_path, """
+    path = config(
+        tmp_path,
+        """
 templates:
   x: {use: y}
   y: {use: x}
 components:
   a: {use: x}
-""")
+""",
+    )
     with pytest.raises(ConfigError, match="Template cycle"):
         load_project(path)
 
@@ -111,23 +123,29 @@ def test_unknown_keys_and_values_are_reported(tmp_path):
 
 
 def test_dependencies_globs_and_cycles(tmp_path):
-    path = config(tmp_path, """
+    path = config(
+        tmp_path,
+        """
 components:
   a: {tasks: {build: {run: "true"}}}
   b: {tasks: {build: {run: "true", needs: ["a:build"]}}}
 tasks:
   report: {run: "true", needs: ["*:build"]}
-""")
+""",
+    )
     project = load_project(path)
     assert project.tasks["report"].needs == ["a:build", "b:build"]
-    path = config(tmp_path, """
+    path = config(
+        tmp_path,
+        """
 components:
   a:
     sequential: false
     tasks:
       x: {run: "true", needs: [y]}
       y: {run: "true", needs: [x]}
-""")
+""",
+    )
     with pytest.raises(ConfigError, match="cycle"):
         load_project(path)
     path = config(tmp_path, "tasks:\n  t: {run: 'true', needs: [nope]}\n")
@@ -136,30 +154,39 @@ components:
 
 
 def test_sequential_order_never_overrides_explicit_needs(tmp_path):
-    path = config(tmp_path, """
+    path = config(
+        tmp_path,
+        """
 components:
   a:
     tasks:
       test: {run: "true", needs: [build]}
       build: {run: "true"}
-""")
+""",
+    )
     project = load_project(path)
     assert project.tasks["a:test"].needs == ["a:build"]
     assert project.tasks["a:build"].after == []
 
 
 def test_includes_profiles_and_formats(tmp_path):
-    write(tmp_path / "components" / "b.toml", """
+    write(
+        tmp_path / "components" / "b.toml",
+        """
 [components.b]
 path = "libs/b"
 tasks.test = { run = "echo ${mode}" }
-""")
-    path = config(tmp_path, """
+""",
+    )
+    path = config(
+        tmp_path,
+        """
 include: [components/*.toml]
 vars: {mode: dev}
 profiles:
   ci: {jobs: 4, vars: {mode: ci}}
-""")
+""",
+    )
     assert load_project(path).tasks["b:test"].shell_commands == ["echo dev"]
     project = load_project(path, ["ci"])
     assert project.tasks["b:test"].shell_commands == ["echo ci"] and project.jobs == 4
@@ -181,13 +208,16 @@ def test_schema_key_is_accepted(tmp_path):
 
 
 def test_gates_and_hooks_are_validated(tmp_path):
-    path = config(tmp_path, """
+    path = config(
+        tmp_path,
+        """
 gates:
   - {report_type: coverage, metric: summary.line_percent, min: 80, level: warning}
 hooks: {on_run_end: "echo done", timeout: 10s}
 tasks:
   t: {run: "true"}
-""")
+""",
+    )
     project = load_project(path)
     assert project.spec.gates[0].label == "coverage.summary.line_percent"
     path = config(tmp_path, "gates:\n  - {report_type: coverage, metric: x, levle: error}\n")
@@ -197,8 +227,11 @@ tasks:
 
 # -- selection ------------------------------------------------------------------------------------
 
+
 def test_selection(tmp_path):
-    path = config(tmp_path, """
+    path = config(
+        tmp_path,
+        """
 templates:
   t:
     tasks:
@@ -207,7 +240,8 @@ templates:
 components:
   a: {use: t}
   b: {use: t}
-""")
+""",
+    )
     project = load_project(path)
     assert select(project, ["a"]) == ["a:build", "a:test"]
     assert select(project, ["test"], with_deps=False) == ["a:test", "b:test"]

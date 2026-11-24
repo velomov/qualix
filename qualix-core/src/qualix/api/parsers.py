@@ -22,8 +22,9 @@ class ReportParser(Parser):
     def parse_report(self, path: str, options: Any) -> List[Dict[str, Any]]:
         raise NotImplementedError
 
-    def finalize(self, records: List[Dict[str, Any]], options: Any,
-                 ctx: Context) -> List[Dict[str, Any]]:
+    def finalize(
+        self, records: List[Dict[str, Any]], options: Any, ctx: Context
+    ) -> List[Dict[str, Any]]:
         return records
 
     def parse(self, files, options, ctx: Context) -> List[Dict[str, Any]]:
@@ -35,11 +36,13 @@ class ReportParser(Parser):
 
 class FindingsOptions(Options):
     source_root: Optional[str] = Field(
-        default=None, description="Stored paths are relative to it (default: the git work tree)",
+        default=None,
+        description="Stored paths are relative to it (default: the git work tree)",
         json_schema_extra=ui(format="path", group="Paths", advanced=True),
     )
-    exclude_rules: List[str] = Field(default_factory=list, description="Rule ids to drop",
-                                     json_schema_extra=ui(widget="tags"))
+    exclude_rules: List[str] = Field(
+        default_factory=list, description="Rule ids to drop", json_schema_extra=ui(widget="tags")
+    )
 
 
 class FindingsParser(ReportParser):
@@ -49,20 +52,24 @@ class FindingsParser(ReportParser):
     Options = FindingsOptions
 
     def finalize(self, records, options, ctx):
-        return analysis.finalize_findings(records, base_dir=str(ctx.cwd),
-                                          source_root=options.source_root,
-                                          exclude_rules=options.exclude_rules)
+        return analysis.finalize_findings(
+            records,
+            base_dir=str(ctx.cwd),
+            source_root=options.source_root,
+            exclude_rules=options.exclude_rules,
+        )
 
 
 class MetricsOptions(Options):
     source_root: Optional[str] = Field(
-        default=None, description="Stored paths are relative to it (default: the git work tree)",
+        default=None,
+        description="Stored paths are relative to it (default: the git work tree)",
         json_schema_extra=ui(format="path", group="Paths", advanced=True),
     )
     thresholds: Dict[str, int] = Field(
         default_factory=lambda: dict(analysis.DEFAULT_THRESHOLDS),
         description="Functions above any limit are flagged over_threshold "
-                    "(cyclomatic_complexity, nloc, token_count, parameter_count)",
+        "(cyclomatic_complexity, nloc, token_count, parameter_count)",
         json_schema_extra=ui(widget="keyvalue"),
     )
 
@@ -74,14 +81,18 @@ class MetricsParser(ReportParser):
     Options = MetricsOptions
 
     def finalize(self, records, options, ctx):
-        return analysis.finalize_metrics(records, base_dir=str(ctx.cwd),
-                                         source_root=options.source_root,
-                                         thresholds=options.thresholds)
+        return analysis.finalize_metrics(
+            records,
+            base_dir=str(ctx.cwd),
+            source_root=options.source_root,
+            thresholds=options.thresholds,
+        )
 
 
 class BuildOptions(Options):
     source_root: Optional[str] = Field(
-        default=None, description="Stored paths are relative to it (default: the git work tree)",
+        default=None,
+        description="Stored paths are relative to it (default: the git work tree)",
         json_schema_extra=ui(format="path", group="Paths", advanced=True),
     )
     path_map: Dict[str, str] = Field(
@@ -90,8 +101,11 @@ class BuildOptions(Options):
         "repository (longest prefix wins)",
         json_schema_extra=ui(widget="keyvalue", group="Paths"),
     )
-    exclude_rules: List[str] = Field(default_factory=list, description="Warning options to drop",
-                                     json_schema_extra=ui(widget="tags"))
+    exclude_rules: List[str] = Field(
+        default_factory=list,
+        description="Warning options to drop",
+        json_schema_extra=ui(widget="tags"),
+    )
 
 
 class BuildDiagnosticsParser(ReportParser):
@@ -115,14 +129,21 @@ class BuildDiagnosticsParser(ReportParser):
         for path in files:
             records.extend(self.parse_report(str(path), options))
         if not files:
-            records.append(build.make_build_run(
-                build.BUILD_DIAGNOSTICS, self.tool_name or self.name, None, None, files_parsed=0))
+            records.append(
+                build.make_build_run(
+                    build.BUILD_DIAGNOSTICS, self.tool_name or self.name, None, None, files_parsed=0
+                )
+            )
         return self.finalize(records, options, ctx)
 
     def finalize(self, records, options, ctx):
         return build.finalize_build_diagnostics(
-            records, base_dir=str(ctx.cwd), source_root=options.source_root,
-            path_map=options.path_map, exclude_rules=options.exclude_rules)
+            records,
+            base_dir=str(ctx.cwd),
+            source_root=options.source_root,
+            path_map=options.path_map,
+            exclude_rules=options.exclude_rules,
+        )
 
 
 class DependencyGraphParser(ReportParser):

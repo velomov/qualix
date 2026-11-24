@@ -85,10 +85,15 @@ def parse_dot(
         style = _unquote(edge.get_attributes().get("style"))
         source = _unquote(str(edge.get_source()))
         target = _unquote(str(edge.get_destination()))
-        records.append(make_dependency_edge(
-            tool, names.get(source, source), names.get(target, target),
-            edge_scopes.get(style), style or None,
-        ))
+        records.append(
+            make_dependency_edge(
+                tool,
+                names.get(source, source),
+                names.get(target, target),
+                edge_scopes.get(style),
+                style or None,
+            )
+        )
     return records
 
 
@@ -101,7 +106,8 @@ class GraphvizOptions(Options):
     )
     edge_scopes: Optional[Dict[str, str]] = Field(
         default=None,
-        description="{style: scope}; default: cmake --graphviz (dotted = private, dashed = interface)",
+        description="{style: scope}; default: cmake --graphviz "
+        "(dotted = private, dashed = interface)",
         json_schema_extra=ui(widget="keyvalue", advanced=True),
     )
 
@@ -119,5 +125,6 @@ class GraphvizParser(DependencyGraphParser):
     default_files = ["*.dot"]
 
     def parse_report(self, path: str, options: GraphvizOptions) -> List[Dict[str, Any]]:
-        return parse_dot(path, node_kinds=options.node_kinds, edge_scopes=options.edge_scopes,
-                         tool=options.tool)
+        return parse_dot(
+            path, node_kinds=options.node_kinds, edge_scopes=options.edge_scopes, tool=options.tool
+        )

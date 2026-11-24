@@ -22,6 +22,12 @@ from qualix.api import API_VERSION, PluginError, QualixApp
 ENTRY_POINT_GROUP = "qualix.plugins"
 
 
+def _entry_points(group: str) -> List[Any]:
+    if sys.version_info >= (3, 10):
+        return list(entry_points(group=group))
+    return list(entry_points().get(group, []))  # Python 3.9: {group: [entry points]}
+
+
 def _setup_function(target: Any) -> Callable[[QualixApp], Any]:
     if callable(target):  # an entry point naming the function itself
         return target
@@ -63,8 +69,9 @@ def _call_setup(app: QualixApp, name: str, setup: Callable[[QualixApp], Any]) ->
     app.plugins[name] = {"version": info.get("version", "?"), "api_version": required}
 
 
-def load_plugins(references: Iterable[str] = (), config_dir: Optional[Path] = None,
-                 autoload: bool = True) -> QualixApp:
+def load_plugins(
+    references: Iterable[str] = (), config_dir: Optional[Path] = None, autoload: bool = True
+) -> QualixApp:
     app = QualixApp()
     import qualix.std
 
@@ -72,7 +79,7 @@ def load_plugins(references: Iterable[str] = (), config_dir: Optional[Path] = No
     errors: List[str] = []
     explicit = list(references)
     if autoload:
-        for point in entry_points(group=ENTRY_POINT_GROUP):
+        for point in _entry_points(ENTRY_POINT_GROUP):
             module_name = point.value.split(":", 1)[0]
             if point.name in app.plugins or module_name in explicit:
                 continue

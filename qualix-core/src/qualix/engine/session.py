@@ -24,8 +24,8 @@ from qualix.engine.config import ConfigError, Project, find_config
 from qualix.engine.lock import DirectoryLocks, LockError
 from qualix.engine.run import (
     Reporter,
-    RunOptions,
     Runner,
+    RunOptions,
     check,
     executed_directories,
     new_run_id,
@@ -100,12 +100,16 @@ class RunResult:
         return counts
 
 
-def prepare(request: RunRequest, warn: Callable[[str], None] = lambda message: None,
-            validate: bool = True) -> Prepared:
+def prepare(
+    request: RunRequest, warn: Callable[[str], None] = lambda message: None, validate: bool = True
+) -> Prepared:
     """Load, plan and (unless ``validate`` is false) check. Raises SessionError."""
     try:
-        project, app = open_project(find_config(
-            str(request.config) if request.config else None), list(request.profiles), warn=warn)
+        project, app = open_project(
+            find_config(str(request.config) if request.config else None),
+            list(request.profiles),
+            warn=warn,
+        )
         ids, explicit = plan(project, request.selectors, request.tags, request.mode)
     except ConfigError as exc:
         raise SessionError(str(exc)) from None
@@ -120,55 +124,92 @@ def prepare(request: RunRequest, warn: Callable[[str], None] = lambda message: N
     return prepared
 
 
-def execute(prepared: Prepared, reporter: Reporter,
-            on_start: Callable[[Runner], None] = lambda runner: None) -> RunResult:
+def execute(
+    prepared: Prepared, reporter: Reporter, on_start: Callable[[Runner], None] = lambda runner: None
+) -> RunResult:
     """Open sinks, lock, run, publish. ``on_start`` is called once the run is about to begin
     (sinks open, before the locks are waited for)."""
     request, project, app = prepared.request, prepared.project, prepared.app
     runner = Runner(project, app, {}, reporter, run_id=prepared.run_id)
     try:
-        runner.sinks = {} if request.no_sinks else open_sinks(
-            project, app, runner.run_id, list(request.sinks) if request.sinks else None)
+        runner.sinks = (
+            {}
+            if request.no_sinks
+            else open_sinks(
+                project, app, runner.run_id, list(request.sinks) if request.sinks else None
+            )
+        )
     except Exception as exc:
         raise SessionError(f"Cannot open sinks: {exc}") from None
     on_start(runner)
-    directories = executed_directories(project, prepared.ids) \
-        if (request.lock and request.execute) else []
+    directories = (
+        executed_directories(project, prepared.ids) if (request.lock and request.execute) else []
+    )
     locks = DirectoryLocks(directories, str(project.config_path))
     try:
         locks.acquire(wait=request.wait, notify=reporter.message)
     except LockError as exc:
         raise SessionError(str(exc)) from None
-    options = RunOptions(jobs=prepared.jobs, execute=request.execute,
-                         fail_fast=request.fail_fast, verbose=request.verbose,
-                         use_cache=request.use_cache, reuse=request.reuse,
-                         reusable={t for t in prepared.ids if t not in prepared.explicit})
+    options = RunOptions(
+        jobs=prepared.jobs,
+        execute=request.execute,
+        fail_fast=request.fail_fast,
+        verbose=request.verbose,
+        use_cache=request.use_cache,
+        reuse=request.reuse,
+        reusable={t for t in prepared.ids if t not in prepared.explicit},
+    )
     try:
         outcomes = runner.run(prepared.ids, options)
     except KeyboardInterrupt:
-        return RunResult(runner.run_id, list(runner.outcomes.values()), [], "cancelled",
-                         EXIT_CANCELLED, runner.log_dir)
+        return RunResult(
+            runner.run_id,
+            list(runner.outcomes.values()),
+            [],
+            "cancelled",
+            EXIT_CANCELLED,
+            runner.log_dir,
+        )
     finally:
         locks.release()
     sink_errors = runner.close_sinks()
     failed = bool(sink_errors) or any(not outcome.ok for outcome in outcomes)
-    return RunResult(runner.run_id, outcomes, sink_errors, "failed" if failed else "success",
-                     EXIT_FAILED if failed else EXIT_SUCCESS, runner.log_dir)
+    return RunResult(
+        runner.run_id,
+        outcomes,
+        sink_errors,
+        "failed" if failed else "success",
+        EXIT_FAILED if failed else EXIT_SUCCESS,
+        runner.log_dir,
+    )
 
 
-def publish(project: Project, app: QualixApp, reporter: Reporter,
-            names: Optional[Sequence[str]] = None) -> List[str]:
+def publish(
+    project: Project, app: QualixApp, reporter: Reporter, names: Optional[Sequence[str]] = None
+) -> List[str]:
     """Run the end-of-run step of sinks without running tasks; returns the errors."""
     from qualix.engine.run import publish_only
 
     try:
-        sinks = open_sinks(project, app, "publish", list(names) if names else None,
-                           publish_only=True)
+        sinks = open_sinks(
+            project, app, "publish", list(names) if names else None, publish_only=True
+        )
     except Exception as exc:
         raise SessionError(f"Cannot open sinks: {exc}") from None
     return publish_only(project, app, sinks, reporter)
 
 
-__all__ = ["EXIT_CANCELLED", "EXIT_FAILED", "EXIT_SUCCESS", "EXIT_USAGE", "Prepared",
-           "RunRequest", "RunResult", "SessionError", "execute", "new_run_id", "prepare",
-           "publish"]
+__all__ = [
+    "EXIT_CANCELLED",
+    "EXIT_FAILED",
+    "EXIT_SUCCESS",
+    "EXIT_USAGE",
+    "Prepared",
+    "RunRequest",
+    "RunResult",
+    "SessionError",
+    "execute",
+    "new_run_id",
+    "prepare",
+    "publish",
+]

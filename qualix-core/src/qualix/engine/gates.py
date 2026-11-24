@@ -23,8 +23,11 @@ class Gates:
     """Evaluates gates on events. ``previous`` returns the last earlier event of the same
     component/module/report type (only called by gates with max_increase/max_decrease)."""
 
-    def __init__(self, gates: Sequence[GateSpec],
-                 previous: Callable[[Mapping[str, Any]], Optional[Mapping[str, Any]]]) -> None:
+    def __init__(
+        self,
+        gates: Sequence[GateSpec],
+        previous: Callable[[Mapping[str, Any]], Optional[Mapping[str, Any]]],
+    ) -> None:
         self.gates = list(gates)
         self.previous = previous
 
@@ -39,7 +42,8 @@ class Gates:
                 continue
             for message in self._evaluate(gate, event):
                 (errors if gate.level == "error" else warnings).append(
-                    f"gate {gate.label}: {message}")
+                    f"gate {gate.label}: {message}"
+                )
         return errors, warnings
 
     def _evaluate(self, gate: GateSpec, event: Mapping[str, Any]) -> List[str]:
@@ -57,11 +61,15 @@ class Gates:
             if before is not None:
                 delta = value - before
                 if gate.max_increase is not None and delta > gate.max_increase:
-                    problems.append(f"{_n(before)} -> {_n(value)} (+{_n(delta)}, "
-                                    f"max increase {_n(gate.max_increase)})")
+                    problems.append(
+                        f"{_n(before)} -> {_n(value)} (+{_n(delta)}, "
+                        f"max increase {_n(gate.max_increase)})"
+                    )
                 if gate.max_decrease is not None and -delta > gate.max_decrease:
-                    problems.append(f"{_n(before)} -> {_n(value)} ({_n(delta)}, "
-                                    f"max decrease {_n(gate.max_decrease)})")
+                    problems.append(
+                        f"{_n(before)} -> {_n(value)} ({_n(delta)}, "
+                        f"max decrease {_n(gate.max_decrease)})"
+                    )
         return problems
 
 
@@ -69,10 +77,14 @@ def _n(value: float) -> str:
     return f"{value:g}"
 
 
-def latest_index(events: Sequence[Mapping[str, Any]], exclude_run: Optional[str]
-                 ) -> Dict[Tuple[str, str, str], Mapping[str, Any]]:
+EventKey = Tuple[Optional[str], Optional[str], Optional[str]]  # component, module, report_type
+
+
+def latest_index(
+    events: Sequence[Mapping[str, Any]], exclude_run: Optional[str]
+) -> Dict[EventKey, Mapping[str, Any]]:
     """Latest event per (component, module, report_type), ignoring ``exclude_run``."""
-    index: Dict[Tuple[str, str, str], Mapping[str, Any]] = {}
+    index: Dict[EventKey, Mapping[str, Any]] = {}
     for event in sorted(events, key=lambda e: e.get("timestamp", "")):
         if exclude_run and event.get("run_id") == exclude_run:
             continue

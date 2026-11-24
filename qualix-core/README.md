@@ -19,9 +19,10 @@ Depend on `qualix-core` when you write a **plugin** or another **front end**.
 ```python
 from qualix.engine import Reporter, session
 
-prepared = session.prepare(session.RunRequest(config="qualix.yaml", selectors=["lib:test"],
-                                              reuse="any"))
-result = session.execute(prepared, reporter=Reporter())   # Reporter: override to show progress
+prepared = session.prepare(
+    session.RunRequest(config="qualix.yaml", selectors=["lib:test"], reuse="any")
+)
+result = session.execute(prepared, reporter=Reporter())  # Reporter: override to show progress
 print(result.status, result.counts)
 ```
 

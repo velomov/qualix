@@ -50,7 +50,11 @@ def test_ctest_output_junit_root_testsuite():
 def test_testsuites_wrapper_and_missing_time():
     records = parse_junit_xml(str(JUNIT / "multi_suites.xml"))
     assert [(r["suite"], r["test"]) for r in records] == [
-        ("core", "push"), ("core", "pop"), ("net", "connect"), ("net", "timeout")]
+        ("core", "push"),
+        ("core", "pop"),
+        ("net", "connect"),
+        ("net", "timeout"),
+    ]
     tests = by_name(records)
     assert tests["pop"]["time"] == 0.0
     assert tests["timeout"]["status"] == "failed"
@@ -80,9 +84,18 @@ def test_summarize_pytest():
     assert suite["name"] == "pytest"
     assert (suite["tests"], suite["failures"], suite["errors"], suite["skipped"]) == (5, 1, 1, 1)
     assert [c["name"] for c in suite["testcases"]] == [
-        "test_add", "test_div", "test_read", "test_win_only", "test_write"]
-    assert suite["testcases"][1] == {"name": "test_div", "classname": "tests.test_math",
-                                     "status": "failed", "duration_sec": pytest.approx(0.02)}
+        "test_add",
+        "test_div",
+        "test_read",
+        "test_win_only",
+        "test_write",
+    ]
+    assert suite["testcases"][1] == {
+        "name": "test_div",
+        "classname": "tests.test_math",
+        "status": "failed",
+        "duration_sec": pytest.approx(0.02),
+    }
 
 
 def test_summarize_several_suites():
@@ -97,10 +110,12 @@ def test_summarize_several_suites():
 
 
 def test_summarize_legacy_testcase_key_and_fallbacks():
-    summary = summarize_unit_tests([
-        {"testcase": "legacy_case", "classname": "Legacy", "status": "passed", "time": "0.5"},
-        {"status": "error", "time": "n/a"},
-    ])
+    summary = summarize_unit_tests(
+        [
+            {"testcase": "legacy_case", "classname": "Legacy", "status": "passed", "time": "0.5"},
+            {"status": "error", "time": "n/a"},
+        ]
+    )
     suites = {s["name"]: s for s in summary["suites"]}
     assert suites["Legacy"]["testcases"][0]["name"] == "legacy_case"
     assert suites["Legacy"]["duration_sec"] == pytest.approx(0.5)
@@ -113,4 +128,6 @@ def test_summarize_legacy_testcase_key_and_fallbacks():
 def test_summarize_empty():
     assert summarize_unit_tests([]) == {
         "tests": {"total": 0, "passed": 0, "failed": 0, "skipped": 0, "error": 0},
-        "duration_sec": 0, "suites": []}
+        "duration_sec": 0,
+        "suites": [],
+    }

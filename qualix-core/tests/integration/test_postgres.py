@@ -64,14 +64,24 @@ def test_report_store_on_postgres(postgres_url, tmp_path):
 
     project = f"pytest-{uuid.uuid4().hex[:8]}"
     store = SqlReportStore(postgres_url, str(tmp_path))
-    event = {"event_id": str(uuid.uuid4()), "timestamp": "2026-01-02T03:04:05.000000Z",
-             "project": project, "component": "c", "module": "m", "report_type": "unit_test",
-             "tool": "junit", "schema_version": "1.1",
-             "data": {"tests": {"total": 2, "passed": 1, "failed": 1, "skipped": 0, "error": 0}}}
+    event = {
+        "event_id": str(uuid.uuid4()),
+        "timestamp": "2026-01-02T03:04:05.000000Z",
+        "project": project,
+        "component": "c",
+        "module": "m",
+        "report_type": "unit_test",
+        "tool": "junit",
+        "schema_version": "1.1",
+        "data": {"tests": {"total": 2, "passed": 1, "failed": 1, "skipped": 0, "error": 0}},
+    }
     store.append(event)
     assert store.load(project) == [event]
     with store.engine.connect() as conn:
-        value = conn.execute(text(
-            "SELECT value FROM report_metrics_flat WHERE project = :p AND name = 'tests.failed'"
-        ), {"p": project}).scalar_one()
+        value = conn.execute(
+            text(
+                "SELECT value FROM report_metrics_flat WHERE project = :p AND name = 'tests.failed'"
+            ),
+            {"p": project},
+        ).scalar_one()
     assert value == 1

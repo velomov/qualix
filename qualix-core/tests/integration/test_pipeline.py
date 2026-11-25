@@ -147,6 +147,38 @@ def test_timeout_and_command_sequences(workspace):
     assert "$ exit 4" in Path(outcomes["a:steps"].log).read_text()
 
 
+def test_copy_log_keeps_the_latest_log_next_to_the_reports(workspace):
+    def config(word):
+        return workspace.config(
+            {
+                "defaults": {"copy_log": True},
+                "components": {
+                    "a": {
+                        "sequential": False,
+                        "tasks": {
+                            "build": {"run": f"echo {word}"},
+                            "broken": {"run": f"echo {word}; exit 3"},
+                            "quiet": {"run": "echo not copied", "copy_log": False},
+                        },
+                    }
+                },
+            }
+        )
+
+    project, outcomes, _r = workspace.run(config("first"), jobs=2)
+    copied = project.tasks["a:build"].out / "build.log"
+    assert "first" in copied.read_text()
+    assert copied.read_text() == Path(outcomes["a:build"].log).read_text()
+    # Failed tasks keep their log too, and the outcome is unchanged
+    assert outcomes["a:broken"].status == "failed"
+    assert "first" in (project.tasks["a:broken"].out / "broken.log").read_text()
+    assert not (project.tasks["a:quiet"].out / "quiet.log").exists()
+    # The next run replaces the copy; the run's own logs stay in <archive_dir>/logs
+    project, outcomes, _r = workspace.run(config("second"), jobs=2)
+    assert "second" in copied.read_text() and "first" not in copied.read_text()
+    assert "logs" in Path(outcomes["a:build"].log).parts
+
+
 def test_parse_only_does_not_execute(workspace):
     (workspace.root / "result.txt").write_text("ok")
     path = workspace.config(

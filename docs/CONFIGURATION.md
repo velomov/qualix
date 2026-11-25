@@ -76,6 +76,7 @@ Relative paths resolve against the configuration file; a task's `cwd` against it
 | `allow_failure` | Reported but does not fail the run. |
 | `parse` | `{with: <parser>, files: <glob or list>, required: true/false, report_type: …, <parser options>}`, or a list of them. |
 | `out` | Value of `${out}` (default `<archive_dir>/out/<component>/<task>`, created when used). |
+| `copy_log` | Also copy the command's log to `${out}/<task>.log` when it ends, so the latest log sits next to the task's reports (set it in `defaults` for every task). The run's log stays in `<archive_dir>/logs/<run_id>/`. |
 | `cache` / `inputs` | Skip the command when nothing changed since its last success; see [Cache](#cache). |
 | `sinks` | Send this task's events only to these sinks. |
 | `source_dir` | Directory whose git branch/commit is recorded (default `cwd`). |

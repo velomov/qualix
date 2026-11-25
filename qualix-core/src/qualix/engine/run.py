@@ -7,6 +7,7 @@ import glob
 import hashlib
 import json
 import os
+import shutil
 import threading
 import time
 import uuid
@@ -549,6 +550,10 @@ class Runner:
         outcome.exit_code, outcome.duration_sec = result.exit_code, result.duration_sec
         outcome.log = str(log_path)
         outcome.message = result.message
+        if task.spec.copy_log:
+            problem = _copy_log(log_path, task)
+            if problem:
+                outcome.message = f"{outcome.message}; {problem}" if outcome.message else problem
         if result.status != "success":
             outcome.status = "failed" if result.status == "failed" else "error"
             return result.tail
@@ -826,6 +831,20 @@ def resolve_files(patterns: Sequence[str], cwd: Path) -> List[Path]:
             if path.is_file():
                 found.setdefault(str(path.resolve()), path)
     return list(found.values())
+
+
+def _copy_log(log_path: Path, task: Task) -> Optional[str]:
+    """Copy a task's log to ``${out}/<task>.log`` (``copy_log``); the problem, if it failed.
+
+    The copy replaces the one of the previous run, so ``${out}`` always holds the latest log next
+    to the latest reports. A failed copy is reported but never changes the task's outcome."""
+    target = task.out / f"{task.name}.log"
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(log_path, target)
+    except OSError as exc:
+        return f"log not copied to {target}: {exc}"
+    return None
 
 
 def _mentions(task: Task, path: Path) -> bool:

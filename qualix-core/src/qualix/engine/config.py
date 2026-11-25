@@ -113,6 +113,11 @@ class TaskSpec(_Strict):
     out: Optional[str] = Field(
         default=None, description="Value of ${out} (default: <archive_dir>/out/<component>/<task>)"
     )
+    copy_log: bool = Field(
+        default=False,
+        description="Also copy the command's log to ${out}/<task>.log when it ends (kept next to "
+        "the task's reports; the run's own log stays in <archive_dir>/logs)",
+    )
     source_dir: Optional[str] = Field(
         default=None, description="Directory whose git revision is recorded (default: cwd)"
     )

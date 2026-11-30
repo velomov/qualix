@@ -37,6 +37,7 @@ GitHub Actions runs `.github/workflows/ci.yml` on every pull request and every p
 | qualix-core | tests on Python 3.9 to 3.14, with real PostgreSQL and MariaDB services |
 | qualix CLI | tests on Python 3.9, 3.12 and 3.14, then the demo project runs through the `qualix` command |
 | qualix-web backend / frontend | pytest; TypeScript typecheck, ESLint, Vitest, production build |
+| VS Code extension | TypeScript typecheck, ESLint, unit tests (`node --test`), `.vsix` package |
 | Build packages | versions aligned (`dev/check_versions.py`), wheels and sdists build, `twine check` |
 | Docker image | the image builds, starts on the demo project and answers `/readyz` |
 | CI passed | succeeds only when every job above did: the one check to require on `main` |
@@ -71,6 +72,8 @@ qualix-cli/       distribution qualix, import qualix_cli: the `qualix` command
   tests/          the command end to end (CliRunner and subprocesses)
 qualix-web/       distribution qualix-web: backend (src/qualix_web), frontend/, Dockerfile,
                   compose.yaml, demo/ (a fast fake project), tests/
+qualix-vscode/    the VS Code extension (TypeScript, not a Python distribution): drives the
+                  `qualix` command like qualix-web
 docs/             CONFIGURATION.md, PLUGIN_API.md, EVENTS.md, ARCHITECTURE.md, data models
 examples/         sample configurations
 dev/              compose.yaml: local MariaDB/PostgreSQL; dev/.env and dev/db are not committed
@@ -92,6 +95,7 @@ make test-core                 # qualix-core: engine, data model, plugins
 make test-cli                  # the qualix command
 make test-web                  # qualix-web backend
 make test-frontend             # typecheck, lint, unit tests of the UI
+make test-vscode               # typecheck, lint, unit tests of the VS Code extension
 make coverage                  # core and plugins with coverage, HTML report in htmlcov/
 cd qualix-core && pytest -m unit   # only the fast unit tests
 ```
@@ -202,8 +206,8 @@ def my_function(arg1: str, arg2: int) -> bool:
 ## Release process
 
 1. Set the same version in every `pyproject.toml` (`qualix-core`, `qualix-plugins/*`,
-   `qualix-cli`, `qualix-web`) and in `qualix-core/src/qualix/version.py`; keep the
-   `==X.Y.*` requirements between them in step
+   `qualix-cli`, `qualix-web`), in `qualix-core/src/qualix/version.py` and in
+   `qualix-vscode/package.json`; keep the `==X.Y.*` requirements between them in step
 2. Update the changelog
 3. Tag the release: `git tag vX.Y.Z`
 4. Build and publish:

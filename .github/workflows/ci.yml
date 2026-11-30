@@ -181,6 +181,30 @@ jobs:
       - run: npm run test
       - run: npm run build
 
+  vscode:
+    name: VS Code extension
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: qualix-vscode
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: qualix-vscode/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run package
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vscode-extension
+          path: qualix-vscode/*.vsix
+          retention-days: 14
+
   packages:
     name: Build packages
     runs-on: ubuntu-latest
@@ -241,7 +265,7 @@ jobs:
   ci-ok:
     name: CI passed
     if: always()
-    needs: [lint, typecheck, test-core, test-cli, test-web, frontend, packages, docker]
+    needs: [lint, typecheck, test-core, test-cli, test-web, frontend, vscode, packages, docker]
     runs-on: ubuntu-latest
     steps:
       - name: Every job succeeded

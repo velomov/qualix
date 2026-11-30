@@ -21,6 +21,18 @@ updates:
         patterns: ["*"]
         update-types: [minor, patch]
 
+  - package-ecosystem: npm
+    directory: /qualix-vscode
+    schedule:
+      interval: weekly
+    groups:
+      vscode:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    ignore:
+      # The minimum VS Code version the extension supports (engines.vscode), not a library
+      - dependency-name: "@types/vscode"
+
   - package-ecosystem: docker
     directory: /qualix-web
     schedule:

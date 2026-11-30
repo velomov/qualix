@@ -11,17 +11,20 @@ EDITABLE := -e "qualix-core[dev,postgresql,mariadb]" $(foreach p,$(PLUGINS),-e $
 MYPY_TARGETS := qualix-core/src/qualix qualix-cli/src/qualix_cli qualix-web/src/qualix_web \
                 $(foreach p,$(PLUGINS),$(p)/src/$(notdir $(p)))
 
-.PHONY: help install frontend check test test-core test-cli test-web test-frontend coverage \
+.PHONY: help install frontend check test test-core test-cli test-web test-frontend test-vscode \
+        vscode coverage \
         lint format typecheck versions docker dev-db hooks clean
 
 help:
 	@echo "make install        editable install of every package (+ test tools)"
 	@echo "make frontend       build the web UI into qualix-web/src/qualix_web/static"
+	@echo "make vscode         build the VS Code extension (qualix-vscode/*.vsix)"
 	@echo "make check          everything CI checks: lint, types, versions, all tests"
-	@echo "make test           all test suites (core, cli, web, frontend)"
+	@echo "make test           all test suites (core, cli, web, frontend, vscode)"
 	@echo "make test-core      qualix-core (engine, data model, plugins)"
 	@echo "make test-cli       the qualix command"
 	@echo "make test-web       qualix-web backend"
+	@echo "make test-vscode    the VS Code extension: typecheck, lint, unit tests"
 	@echo "make coverage       core and plugins with an HTML report (htmlcov/)"
 	@echo "make lint           ruff: lint and formatting check (no changes)"
 	@echo "make format         ruff: fix what can be fixed and format"
@@ -37,7 +40,10 @@ install:
 frontend:
 	cd qualix-web/frontend && npm ci && npm run build
 
-test: test-core test-cli test-web test-frontend
+vscode:
+	cd qualix-vscode && npm ci && npm run package
+
+test: test-core test-cli test-web test-frontend test-vscode
 
 test-core:
 	cd qualix-core && $(PYTEST)
@@ -50,6 +56,9 @@ test-web:
 
 test-frontend:
 	cd qualix-web/frontend && npm run typecheck && npm run lint && npm run test
+
+test-vscode:
+	cd qualix-vscode && npm run typecheck && npm run lint && npm run test
 
 coverage:
 	cd qualix-core && $(PYTEST) --cov=qualix $(foreach p,$(PLUGINS),--cov=$(notdir $(p))) \

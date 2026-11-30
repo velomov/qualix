@@ -1,0 +1,366 @@
+{
+  "name": "qualix-vscode",
+  "displayName": "Qualix",
+  "description": "Run Qualix quality tasks, follow them live and see their findings in the code.",
+  "version": "0.3.0",
+  "publisher": "ordiso",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/OrdisoEnterprise/qualix",
+    "directory": "qualix-vscode"
+  },
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Testing",
+    "Linters",
+    "Other"
+  ],
+  "keywords": [
+    "qualix",
+    "quality",
+    "coverage",
+    "static analysis",
+    "quality gates"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "workspaceContains:**/qualix.toml",
+    "workspaceContains:**/qualix.yaml",
+    "workspaceContains:**/qualix.yml",
+    "workspaceContains:**/qualix.json"
+  ],
+  "contributes": {
+    "jsonValidation": [
+      {
+        "fileMatch": [
+          "qualix.json"
+        ],
+        "url": "qualix-schema://schema/qualix.schema.json"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "qualix",
+          "title": "Qualix",
+          "icon": "media/qualix.svg"
+        }
+      ]
+    },
+    "views": {
+      "qualix": [
+        {
+          "id": "qualix.tasks",
+          "name": "Tasks"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "qualix.tasks",
+        "contents": "No Qualix configuration found in this workspace (qualix.toml, qualix.yaml, qualix.yml or qualix.json).\n[Create qualix.yaml](command:qualix.init)\n[Select a configuration file](command:qualix.selectConfig)"
+      }
+    ],
+    "commands": [
+      {
+        "command": "qualix.refresh",
+        "title": "Refresh",
+        "category": "Qualix",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "qualix.runAll",
+        "title": "Run All Tasks",
+        "category": "Qualix",
+        "icon": "$(run-all)"
+      },
+      {
+        "command": "qualix.run",
+        "title": "Run",
+        "category": "Qualix",
+        "icon": "$(play)"
+      },
+      {
+        "command": "qualix.runOnly",
+        "title": "Run Only This (no dependencies)",
+        "category": "Qualix"
+      },
+      {
+        "command": "qualix.runDownstream",
+        "title": "Run With Downstream Tasks",
+        "category": "Qualix"
+      },
+      {
+        "command": "qualix.parse",
+        "title": "Parse Reports Only",
+        "category": "Qualix"
+      },
+      {
+        "command": "qualix.dryRun",
+        "title": "Show Plan (dry run)",
+        "category": "Qualix"
+      },
+      {
+        "command": "qualix.retryFailed",
+        "title": "Retry Failed Tasks",
+        "category": "Qualix",
+        "icon": "$(debug-restart)"
+      },
+      {
+        "command": "qualix.cancel",
+        "title": "Cancel Run",
+        "category": "Qualix",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "qualix.showLog",
+        "title": "Show Log",
+        "category": "Qualix",
+        "icon": "$(output)"
+      },
+      {
+        "command": "qualix.showTask",
+        "title": "Show Resolved Task",
+        "category": "Qualix"
+      },
+      {
+        "command": "qualix.check",
+        "title": "Check Configuration",
+        "category": "Qualix",
+        "icon": "$(check-all)"
+      },
+      {
+        "command": "qualix.selectConfig",
+        "title": "Select Configuration File",
+        "category": "Qualix"
+      },
+      {
+        "command": "qualix.selectProfiles",
+        "title": "Select Profiles",
+        "category": "Qualix"
+      },
+      {
+        "command": "qualix.openConfig",
+        "title": "Open Configuration",
+        "category": "Qualix",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "qualix.init",
+        "title": "Create Configuration (qualix init)",
+        "category": "Qualix"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "qualix.runAll",
+          "when": "view == qualix.tasks && !qualix.running",
+          "group": "navigation@1"
+        },
+        {
+          "command": "qualix.retryFailed",
+          "when": "view == qualix.tasks && !qualix.running",
+          "group": "navigation@2"
+        },
+        {
+          "command": "qualix.cancel",
+          "when": "view == qualix.tasks && qualix.running",
+          "group": "navigation@1"
+        },
+        {
+          "command": "qualix.check",
+          "when": "view == qualix.tasks",
+          "group": "navigation@3"
+        },
+        {
+          "command": "qualix.refresh",
+          "when": "view == qualix.tasks",
+          "group": "navigation@4"
+        },
+        {
+          "command": "qualix.openConfig",
+          "when": "view == qualix.tasks",
+          "group": "more@1"
+        },
+        {
+          "command": "qualix.selectConfig",
+          "when": "view == qualix.tasks",
+          "group": "more@2"
+        },
+        {
+          "command": "qualix.selectProfiles",
+          "when": "view == qualix.tasks",
+          "group": "more@3"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "qualix.run",
+          "when": "view == qualix.tasks && viewItem =~ /^qualix\\.(task|component)/ && !qualix.running",
+          "group": "inline@1"
+        },
+        {
+          "command": "qualix.showLog",
+          "when": "view == qualix.tasks && viewItem =~ /^qualix\\.task\\.log/",
+          "group": "inline@2"
+        },
+        {
+          "command": "qualix.run",
+          "when": "view == qualix.tasks && viewItem =~ /^qualix\\.(task|component)/",
+          "group": "1_run@1"
+        },
+        {
+          "command": "qualix.runOnly",
+          "when": "view == qualix.tasks && viewItem =~ /^qualix\\.(task|component)/",
+          "group": "1_run@2"
+        },
+        {
+          "command": "qualix.runDownstream",
+          "when": "view == qualix.tasks && viewItem =~ /^qualix\\.(task|component)/",
+          "group": "1_run@3"
+        },
+        {
+          "command": "qualix.parse",
+          "when": "view == qualix.tasks && viewItem =~ /^qualix\\.(task|component)/",
+          "group": "1_run@4"
+        },
+        {
+          "command": "qualix.dryRun",
+          "when": "view == qualix.tasks && viewItem =~ /^qualix\\.(task|component)/",
+          "group": "1_run@5"
+        },
+        {
+          "command": "qualix.showLog",
+          "when": "view == qualix.tasks && viewItem =~ /^qualix\\.task\\.log/",
+          "group": "2_inspect@1"
+        },
+        {
+          "command": "qualix.showTask",
+          "when": "view == qualix.tasks && viewItem =~ /^qualix\\.task/",
+          "group": "2_inspect@2"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "qualix.runOnly",
+          "when": "false"
+        },
+        {
+          "command": "qualix.runDownstream",
+          "when": "false"
+        },
+        {
+          "command": "qualix.showLog",
+          "when": "false"
+        },
+        {
+          "command": "qualix.cancel",
+          "when": "qualix.running"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Qualix",
+      "properties": {
+        "qualix.command": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "qualix"
+          ],
+          "markdownDescription": "The `qualix` command and its leading arguments, e.g. `[\"/path/to/venv/bin/qualix\"]` or `[\"python3\", \"-m\", \"qualix_cli\"]`.",
+          "scope": "machine-overridable"
+        },
+        "qualix.configFile": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Configuration file, relative to the first workspace folder or absolute. Empty: the first `qualix.{toml,yaml,yml,json}` found in the workspace.",
+          "scope": "resource"
+        },
+        "qualix.profiles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "Profiles applied to every command (`--profile`).",
+          "scope": "resource"
+        },
+        "qualix.jobs": {
+          "type": "integer",
+          "default": 0,
+          "minimum": 0,
+          "markdownDescription": "Tasks run at the same time (`-j`). 0: the configuration's `jobs`.",
+          "scope": "resource"
+        },
+        "qualix.reuse": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "When running a task, skip its dependencies that succeeded earlier and did not change (`--reuse`).",
+          "scope": "resource"
+        },
+        "qualix.check.onSave": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Run `qualix check` when a configuration file is saved and show its errors in the Problems panel.",
+          "scope": "resource"
+        },
+        "qualix.findings.enabled": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Show the findings, compiler diagnostics and failed tests of the latest run in the code.",
+          "scope": "resource"
+        },
+        "qualix.findings.historyFile": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "JSON history written by a `store` sink. Empty: `<archive_dir>/history.json`. Relative paths are relative to the configuration file.",
+          "scope": "resource"
+        },
+        "qualix.findings.minimumSeverity": {
+          "type": "string",
+          "enum": [
+            "error",
+            "warning",
+            "note"
+          ],
+          "default": "note",
+          "markdownDescription": "Findings below this severity are not shown.",
+          "scope": "resource"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch",
+    "package": "node esbuild.mjs --production && vsce package --no-dependencies",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "node esbuild.mjs --tests && node --test \"dist-test/*.test.js\"",
+    "vscode:prepublish": "node esbuild.mjs --production"
+  },
+  "dependencies": {
+    "yaml": "2.9.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.39.5",
+    "@types/node": "22.20.5",
+    "@types/vscode": "1.90.0",
+    "@vscode/vsce": "4.1.1",
+    "esbuild": "0.28.2",
+    "eslint": "9.39.5",
+    "globals": "17.14.0",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.73.0"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true
+  }
+}

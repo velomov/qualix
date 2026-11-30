@@ -82,6 +82,10 @@ qualix publish               # refresh dashboards from the history
   statuses, runs steps one by one (dependencies reused when unchanged), streams logs, and edits the
   configuration through forms generated from the plugins' schemas. It runs in a container for
   remote use and only drives the CLI (`--format json`), so the CLI stays the product.
+- **VS Code extension (optional)**: [qualix-vscode](qualix-vscode/README.md) runs tasks from the
+  editor with live statuses, checks the configuration on save (errors on the line to fix),
+  completes it from the schema, and shows findings, compiler diagnostics and failed tests in the
+  code. Like qualix-web, it only drives the CLI.
 
 Bundled plugins: [junit](qualix-plugins/qualix_junit/README.md) (any xUnit XML),
 [gcov](qualix-plugins/qualix_gcov/README.md) (gcovr JSON),
@@ -116,6 +120,9 @@ This repository holds several Python distributions, released together with the s
 | `qualix-core` | [qualix-core/](qualix-core/) | `qualix` | The library: engine, plugin API (`qualix.api`), report data model, run sessions. No console or tool dependency. |
 | `qualix-junit`, `qualix-gcov`, `qualix-cppcheck`, `qualix-lizard`, `qualix-gcc`, `qualix-graphviz`, `qualix-confluence` | [qualix-plugins/](qualix-plugins/) | `qualix_<name>` | Plugins. They depend on `qualix-core` only. |
 | `qualix-web` | [qualix-web/](qualix-web/) | `qualix_web` | The web interface. It drives the `qualix` command (JSON protocol). |
+
+The VS Code extension, [qualix-vscode/](qualix-vscode/), is a TypeScript package (a `.vsix`, built
+with `make vscode`) that drives the `qualix` command the same way.
 
 Other folders: [docs/](docs/) (documentation), [examples/](examples/), [dev/](dev/compose.yaml)
 (local MariaDB/PostgreSQL for development).

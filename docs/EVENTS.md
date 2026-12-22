@@ -42,7 +42,7 @@ sinks, history stores, gates and dashboards. Its JSON Schema is printed by
 | `coverage` | `summary{line_percent,branch_percent,function_percent}`, `counts{…}`, `files[]`, `functions[]` | `summary.line_percent` |
 | `static_analysis` | `findings_summary{total,error,warning,note}`, `by_category`, `files_with_findings`, `findings[]` | `findings_summary.error` |
 | `complexity` | `summary{files,functions,nloc_total,ccn_total,ccn_avg,ccn_max,functions_over_threshold}`, `thresholds`, `files[]`, `functions[]` | `summary.functions_over_threshold` |
-| `build_diagnostics` | `diagnostics_summary{total,error,warning,note}`, `by_rule`, `by_build_target`, `files_with_diagnostics`, `diagnostics[]` | `diagnostics_summary.warning` |
+| `build_diagnostics` | `diagnostics_summary{total,error,warning,note}`, `by_rule`, `by_build_target`, `files_with_diagnostics`, `artifact_sizes{<name>: sizes}`, `diagnostics[]`, `artifacts[]` | `diagnostics_summary.warning` |
 | `dependencies` | `dependency_summary{nodes,edges,by_kind,by_scope,max_fan_in,max_fan_out}`, `nodes[]`, `edges[]` | `dependency_summary.max_fan_in` |
 | `blocked` | `blocked_report_type`, `blocked_by[]`: the reporting task could not run | |
 | plugin types | whatever the plugin's `ReportType.summarize` returns (`{"raw_count": N}` without one) | any numeric path |
@@ -58,7 +58,7 @@ Every sink receives every event (or the ones of tasks listing it in `sinks`):
   atomically. The `2.0` is the file format version, independent of the event version.
 - `store` with a database URL: `report_events` (one row per event, the exact event in `payload`)
   and the detail tables and views for BI tools (`report_test_cases`, `report_findings`,
-  `report_code_metrics`, `report_coverage`, `report_build_diagnostics`,
+  `report_code_metrics`, `report_coverage`, `report_build_diagnostics`, `report_build_artifacts`,
   `report_dependency_*`, and `report_metrics` for every type).
 - `records`: the full parsed records, one JSON line per event.
 - `confluence`: unit tests and coverage pages; other report types are skipped.

@@ -13,6 +13,7 @@ fact tables keyed by ``event_id``:
 * ``report_code_metrics`` - every function/file of a ``complexity`` event (any metrics tool).
 * ``report_build_diagnostics`` - every compiler diagnostic of a ``build_diagnostics`` event (any
   compiler: gcc, clang, rustc, ...).
+* ``report_build_artifacts`` - the size of every binary of a ``build_diagnostics`` event.
 * ``report_dependency_nodes`` / ``report_dependency_edges`` - the modules and links of a
   ``dependencies`` event (any dependency-graph source).
 * ``report_metrics``      - the numbers of every event of any report type (``event.metrics``, else
@@ -35,8 +36,11 @@ and creates these views for BI tools (Tableau, Power BI, Grafana):
 * ``file_analysis_daily`` / ``function_analysis_daily`` / ``findings_daily`` - the same daily
   snapshot per file, per function (with the findings inside it) and per finding (with its
   enclosing function), linked by ``component_key`` / ``file_key`` / ``function_key``.
-* ``build_diagnostics_flat`` / ``dependency_nodes_flat`` / ``dependency_edges_flat`` - one row per
-  compiler diagnostic / module / link, with the event's context columns.
+* ``build_diagnostics_flat`` / ``build_artifacts_flat`` / ``dependency_nodes_flat`` /
+  ``dependency_edges_flat`` - one row per compiler diagnostic / binary / module / link, with the
+  event's context columns.
+* ``build_diagnostics_latest`` / ``build_diagnostics_daily`` - the diagnostics of the newest build
+  of each component, and of its last build of each UTC day (one build per day, for trends).
 * ``dependency_nodes_latest`` / ``dependency_links_latest`` - the latest dependency graph of each
   component: one row per module (``module_key``, ``dependents_count``, ``dependencies_count``)
   and every link seen from both ends (``direction`` depends_on / used_by), related on
@@ -58,7 +62,18 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Union
 
-from sqlalchemy import JSON, URL, Column, DateTime, Index, create_engine, inspect, make_url, text
+from sqlalchemy import (
+    JSON,
+    URL,
+    BigInteger,
+    Column,
+    DateTime,
+    Index,
+    create_engine,
+    inspect,
+    make_url,
+    text,
+)
 from sqlalchemy.dialects import mysql
 from sqlalchemy.engine import Engine
 from sqlmodel import Field, Session, SQLModel, col, select
@@ -400,6 +415,41 @@ class ReportBuildDiagnosticRow(SQLModel, table=True):
         ]
 
 
+class ReportBuildArtifactRow(SQLModel, table=True):
+    """Size of one built binary of a ``build_diagnostics`` event (``data.artifacts[]``), in bytes.
+    Sizes the measuring tool does not report are NULL; per-section sizes stay in the payload."""
+
+    __tablename__ = "report_build_artifacts"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    event_id: str = Field(foreign_key="report_events.event_id", index=True, max_length=64)
+    tool: str = Field(max_length=64)
+    name: str = Field(max_length=255)
+    file_size: Optional[int] = Field(default=None, sa_column=Column(BigInteger))
+    stripped_size: Optional[int] = Field(default=None, sa_column=Column(BigInteger))
+    text_size: Optional[int] = Field(default=None, sa_column=Column(BigInteger))
+    data_size: Optional[int] = Field(default=None, sa_column=Column(BigInteger))
+    bss_size: Optional[int] = Field(default=None, sa_column=Column(BigInteger))
+
+    @classmethod
+    def from_event(cls, event: Dict[str, Any]) -> List[ReportBuildArtifactRow]:
+        if event.get("report_type") != "build_diagnostics":
+            return []
+        return [
+            cls(
+                event_id=event["event_id"],
+                tool=_clip(item.get("tool") or event.get("tool"), 64),
+                name=_clip(item.get("name"), 255),
+                file_size=_int(item.get("file_size")),
+                stripped_size=_int(item.get("stripped_size")),
+                text_size=_int(item.get("text_size")),
+                data_size=_int(item.get("data_size")),
+                bss_size=_int(item.get("bss_size")),
+            )
+            for item in (event.get("data") or {}).get("artifacts") or []
+        ]
+
+
 class ReportDependencyNodeRow(SQLModel, table=True):
     """One module of a ``dependencies`` event (``data.nodes[]``): its normalized ``kind``
     (executable, static_library, interface_library, external, ...) and direct fan-in/fan-out."""
@@ -526,6 +576,7 @@ DETAIL_REPORT_TYPES: Dict[Any, Optional[str]] = {
     ReportCodeMetricRow: "complexity",
     ReportCoverageRow: "coverage",
     ReportBuildDiagnosticRow: "build_diagnostics",
+    ReportBuildArtifactRow: "build_diagnostics",
     ReportDependencyNodeRow: "dependencies",
     ReportDependencyEdgeRow: "dependencies",
 }
@@ -650,6 +701,13 @@ FROM report_build_diagnostics d
 JOIN report_events e ON e.event_id = d.event_id
 """
 
+BUILD_ARTIFACTS_VIEW = f"""
+SELECT a.id AS artifact_id, a.event_id, {_EVENT_CONTEXT},
+       a.tool, a.name, a.file_size, a.stripped_size, a.text_size, a.data_size, a.bss_size
+FROM report_build_artifacts a
+JOIN report_events e ON e.event_id = a.event_id
+"""
+
 DEPENDENCY_NODES_VIEW = f"""
 SELECT n.id AS node_id, n.event_id, {_EVENT_CONTEXT},
        n.tool, n.name, n.kind, n.tool_kind, n.fan_in, n.fan_out
@@ -663,6 +721,42 @@ SELECT x.id AS edge_id, x.event_id, {_EVENT_CONTEXT},
 FROM report_dependency_edges x
 JOIN report_events e ON e.event_id = x.event_id
 """
+
+
+# Each qualix run stores the complete diagnostics of a build, so summing build_diagnostics_flat over
+# several runs counts the same warnings again. build_diagnostics_latest keeps only the newest event
+# of each project/component/module, build_diagnostics_daily the last event of each of them per UTC
+# day (for trends: one build per day).
+def _last_build_diagnostics_events(partition: str) -> str:
+    return f"""
+    SELECT event_id FROM (
+        SELECT event_id, ROW_NUMBER() OVER (
+                   PARTITION BY {partition}
+                   ORDER BY reported_at DESC, event_id DESC
+               ) AS rn
+        FROM report_events
+        WHERE report_type = 'build_diagnostics'
+    ) ranked WHERE rn = 1
+"""
+
+
+def _build_diagnostics_last_view(partition: str) -> str:
+    return f"""
+WITH last_events AS ({_last_build_diagnostics_events(partition)})
+SELECT d.id AS diagnostic_id, d.event_id, {_EVENT_CONTEXT},
+       d.tool, d.severity, d.tool_severity, d.rule_id, d.build_target, d.file, d.line_no,
+       d.column_no, d.message, d.occurrences, d.fingerprint
+FROM report_build_diagnostics d
+JOIN last_events l ON l.event_id = d.event_id
+JOIN report_events e ON e.event_id = d.event_id
+"""
+
+
+BUILD_DIAGNOSTICS_LATEST_VIEW = _build_diagnostics_last_view("project, component, module")
+BUILD_DIAGNOSTICS_DAILY_VIEW = _build_diagnostics_last_view(
+    "project, component, module, report_day"
+)
+
 
 # Latest dependency graph of each project/component/module (action), shaped for BI tools.
 # dependency_nodes_latest: one row per module with its direct dependents (fan_in) and dependencies
@@ -1192,6 +1286,9 @@ def build_views(dialect: str) -> Dict[str, str]:
         "function_analysis_daily": _function_view(dialect),
         "findings_daily": _findings_view(dialect),
         "build_diagnostics_flat": BUILD_DIAGNOSTICS_VIEW,
+        "build_diagnostics_latest": BUILD_DIAGNOSTICS_LATEST_VIEW,
+        "build_diagnostics_daily": BUILD_DIAGNOSTICS_DAILY_VIEW,
+        "build_artifacts_flat": BUILD_ARTIFACTS_VIEW,
         "dependency_nodes_flat": DEPENDENCY_NODES_VIEW,
         "dependency_edges_flat": DEPENDENCY_EDGES_VIEW,
         "dependency_nodes_latest": _dependency_nodes_latest_view(dialect),

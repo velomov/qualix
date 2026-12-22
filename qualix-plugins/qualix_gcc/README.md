@@ -30,6 +30,7 @@ components:
           with: gcc
           files: metrics/gcc-diagnostics/**/*.diag.json
           path_map: {/yocto/work/rsp/1.0-r0/access: /path/to/repo/access}
+          size_reports: [metrics/rsp/metrics.json]   # image size, same event
           tool_version: "13.3"
 ```
 
@@ -44,12 +45,29 @@ components:
 | `source_root` | the git work tree | Stored paths are relative to it. |
 | `exclude_rules` | `[]` | Warning options to drop (`-Wunused-parameter`). |
 | `tool_version` | | GCC's JSON does not include the version. |
+| `size_reports` | `[]` | Files with the size of the built binaries (globs, relative to `cwd`). Stored in the same event as the diagnostics, in `report_build_artifacts`. A configured file that does not exist is an error. |
 
 No matching file is a clean build (an event with zero diagnostics), but a directory that does
 not exist is an error: the build did not run.
 
 Severity: anything containing `error` (incl. `fatal error`) and ICEs map to `error`, warnings
 (incl. `pedantic warning`) to `warning`, the rest to `note`. `children` notes are not stored.
+
+### Image size (`size_reports`)
+
+The size of each binary as measured by the toolchain's binutils `size` and `strip`, read from a
+JSON file whose `size` object (or the document itself) has:
+
+```json
+{"size": {"file": ".../build/rsp", "file_size": 31684496, "stripped_size": 6065168,
+          "text": 5632887, "data": 426440, "bss": 2488144, "sections": {".text": 4100000}}}
+```
+
+This is the `size` part of the `metrics.json` written by the vsat-access build metrics step
+(`cmake/scripts/build_metrics.py`). The artifact name is the file name of `file` (`rsp`).
+`text` follows `size -B` (code and read-only data); `stripped_size` is the on-target file size.
+Per-section sizes stay in the event payload; the totals also reach `report_metrics` as
+`artifact_sizes.<name>.<size>` for trends.
 
 ## Troubleshooting
 

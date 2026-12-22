@@ -1,6 +1,6 @@
 """Qualix GCC plugin: compiler diagnostics as ``build_diagnostics`` events."""
 
-from qualix_gcc.gcc import GccOptions, GccParser, build_target_of, parse_gcc_json
+from qualix_gcc.gcc import GccOptions, GccParser, build_target_of, parse_gcc_json, parse_size_json
 
 
 def _version(distribution: str) -> str:
@@ -17,4 +17,11 @@ def setup(app):
     return {"version": _version("qualix-gcc"), "api_version": 1}
 
 
-__all__ = ["setup", "GccOptions", "GccParser", "build_target_of", "parse_gcc_json"]
+__all__ = [
+    "setup",
+    "GccOptions",
+    "GccParser",
+    "build_target_of",
+    "parse_gcc_json",
+    "parse_size_json",
+]

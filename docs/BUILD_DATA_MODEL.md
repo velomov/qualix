@@ -32,6 +32,22 @@ Compilers only write a diagnostics file for translation units that have diagnost
 means a clean build**: it is recorded as a run with zero diagnostics. A missing build directory
 fails the action.
 
+## `report_build_artifacts`: one row per built binary
+
+Written by the same `build_diagnostics` event when the task has `size_reports` (see the
+`qualix_gcc` README), so the size of a build is stored next to its diagnostics.
+
+| Column | Meaning |
+|---|---|
+| `tool` | Tool that measured it (`binutils-size`) |
+| `name` | Artifact name, e.g. the executable's file name (`rsp`) |
+| `file_size` | File size as built, with symbols and debug info |
+| `stripped_size` | File size without symbols and debug info: the on-target size |
+| `text_size`, `data_size`, `bss_size` | Code + read-only data, initialized data, zero-initialized data (as `size -B`) |
+
+Sizes are bytes; a size the tool does not report is NULL. The same numbers are in
+`report_metrics` as `artifact_sizes.<name>.<column>`.
+
 ## `report_dependency_nodes` / `report_dependency_edges`
 
 | Table | Columns |
@@ -43,13 +59,20 @@ fails the action.
 
 | View | One row per |
 |---|---|
-| `build_diagnostics_flat` | diagnostic × build |
+| `build_diagnostics_flat` | diagnostic × build (every qualix run) |
+| `build_diagnostics_latest` | diagnostic of the newest build of each component |
+| `build_diagnostics_daily` | diagnostic of the last build of each component per UTC day |
+| `build_artifacts_flat` | binary × build |
 | `dependency_nodes_flat` | module × build |
 | `dependency_edges_flat` | link × build |
 
 They carry the usual event context: `project`, `component`, `module`, `report_day`,
-`reported_at` and the git columns. For a current-state page, filter on the latest `reported_at`
-of the component. To compare two builds, use `fingerprint` (new vs fixed diagnostics) or the
+`reported_at` and the git columns.
+
+Every qualix run stores the full diagnostics of the build it parsed, so a sum over
+`build_diagnostics_flat` counts a warning once per run (three runs in a day give three times the
+warnings). Use `build_diagnostics_latest` for the current state and `build_diagnostics_daily`
+(filter or axis on `report_day`) for trends. A clean build has no rows in either view. To compare two builds, use `fingerprint` (new vs fixed diagnostics) or the
 `source`/`target` pairs (added vs removed links).
 
 Build events are not part of `component_analysis_daily` / `component_daily`, and the Confluence

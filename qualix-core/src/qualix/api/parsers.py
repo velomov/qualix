@@ -106,11 +106,21 @@ class BuildOptions(Options):
         description="Warning options to drop",
         json_schema_extra=ui(widget="tags"),
     )
+    size_reports: List[str] = Field(
+        default_factory=list,
+        description="Files with the size of the built binaries (globs, relative to the task's "
+        "directory), stored with the diagnostics of the same build",
+        json_schema_extra=ui(widget="tags", group="Paths"),
+    )
 
 
 class BuildDiagnosticsParser(ReportParser):
     """Compiler diagnostics. Compilers usually only write a file for translation units with
-    diagnostics, so no file means a clean build; a missing directory is an error."""
+    diagnostics, so no file means a clean build; a missing directory is an error.
+
+    With ``size_reports``, the size of the built binaries is read with ``parse_size_report``
+    (format defined by the tool's plugin) and stored in the same event. A configured size report
+    that does not exist is an error: the build did not produce it."""
 
     report_type = build.BUILD_DIAGNOSTICS
     Options = BuildOptions
@@ -134,7 +144,18 @@ class BuildDiagnosticsParser(ReportParser):
                     build.BUILD_DIAGNOSTICS, self.tool_name or self.name, None, None, files_parsed=0
                 )
             )
+        for pattern in options.size_reports:
+            resolved = str(ctx.resolve(pattern))
+            matches = sorted(glob.glob(resolved, recursive=True))
+            if not matches:
+                raise FileNotFoundError(f"Size report not found: {resolved}")
+            for path in matches:
+                records.extend(self.parse_size_report(path, options))
         return self.finalize(records, options, ctx)
+
+    def parse_size_report(self, path: str, options: Any) -> List[Dict[str, Any]]:
+        """``build_artifact`` records (``records.make_build_artifact``) from one size report."""
+        raise NotImplementedError(f"{self.name}: size_reports are not supported by this parser")
 
     def finalize(self, records, options, ctx):
         return build.finalize_build_diagnostics(

@@ -7,6 +7,12 @@ diagnostic and are not stored separately.
 
 The build target of each file is taken from its path with ``target_pattern`` (default: CMake's
 ``CMakeFiles/<target>.dir/`` layout).
+
+``size_reports`` (optional) adds the size of the built binaries, as measured by the GCC
+toolchain's binutils ``size`` / ``strip``: a JSON file whose ``size`` object (or the document
+itself) holds ``file``, ``file_size``, ``stripped_size``, ``text``, ``data``, ``bss`` and
+``sections`` ({name: bytes}). This is the ``size`` part of ``metrics.json`` written by the
+vsat-access build metrics step (``cmake/scripts/build_metrics.py``).
 """
 
 import json
@@ -17,7 +23,12 @@ from typing import Any, Dict, List, Optional
 from pydantic import Field
 
 from qualix.api import BuildDiagnosticsParser, BuildOptions, ui
-from qualix.api.records import BUILD_DIAGNOSTICS, make_build_diagnostic, make_build_run
+from qualix.api.records import (
+    BUILD_DIAGNOSTICS,
+    make_build_artifact,
+    make_build_diagnostic,
+    make_build_run,
+)
 
 DEFAULT_REPORT_PATTERN = "**/*.diag.json"
 DEFAULT_TARGET_PATTERN = r"CMakeFiles/([^/]+)\.dir/"
@@ -64,6 +75,30 @@ def parse_gcc_json(
     return records
 
 
+def parse_size_json(path: str) -> List[Dict[str, Any]]:
+    """``build_artifact`` record from binutils ``size`` results stored as JSON."""
+    try:
+        document = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"Cannot read size report {path}: {exc}") from exc
+    size = document.get("size", document) if isinstance(document, dict) else None
+    if not isinstance(size, dict) or "file_size" not in size:
+        raise ValueError(f"{path} has no binary size ('size' object with 'file_size')")
+    name = Path(str(size.get("file") or Path(path).stem)).name
+    return [
+        make_build_artifact(
+            "binutils-size",
+            name,
+            file_size=size.get("file_size"),
+            stripped_size=size.get("stripped_size"),
+            text_size=size.get("text"),
+            data_size=size.get("data"),
+            bss_size=size.get("bss"),
+            sections=size.get("sections"),
+        )
+    ]
+
+
 class GccOptions(BuildOptions):
     target_pattern: Optional[str] = Field(
         default=DEFAULT_TARGET_PATTERN,
@@ -92,3 +127,6 @@ class GccParser(BuildDiagnosticsParser):
 
     def parse_report(self, path: str, options: GccOptions) -> List[Dict[str, Any]]:
         return parse_gcc_json(path, options.target_pattern, options.tool_version)
+
+    def parse_size_report(self, path: str, options: GccOptions) -> List[Dict[str, Any]]:
+        return parse_size_json(path)

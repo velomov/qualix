@@ -8,7 +8,8 @@ normalization, deduplication, fingerprints, the event summary, the database rows
 Report types and records (key ``record_type``):
 
 * ``build_diagnostics`` - ``analysis_run`` + ``build_diagnostic`` records -> table
-  ``report_build_diagnostics`` (one row per distinct diagnostic and build target).
+  ``report_build_diagnostics`` (one row per distinct diagnostic and build target), plus optional
+  ``build_artifact`` records -> table ``report_build_artifacts`` (size of each built binary).
 * ``dependencies`` - ``analysis_run`` + ``dependency_node`` / ``dependency_edge`` records -> tables
   ``report_dependency_nodes`` (with fan-in / fan-out) and ``report_dependency_edges``.
 """
@@ -35,6 +36,7 @@ DEPENDENCIES = "dependencies"
 BUILD_REPORT_TYPES = (BUILD_DIAGNOSTICS, DEPENDENCIES)
 
 BUILD_DIAGNOSTIC = "build_diagnostic"
+BUILD_ARTIFACT = "build_artifact"
 DEPENDENCY_NODE = "dependency_node"
 DEPENDENCY_EDGE = "dependency_edge"
 
@@ -78,6 +80,26 @@ class BuildDiagnostic(BaseModel):
         default=1, ge=1, description="Translation units of that target reporting it (headers)"
     )
     fingerprint: Optional[str] = None
+
+
+class BuildArtifact(BaseModel):
+    """Size of one built binary (executable, library, firmware image), independent of the tool
+    that measured it. Sizes are bytes; a size the tool does not report stays None."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tool: str = Field(min_length=1, description="Tool that measured it, e.g. binutils-size")
+    name: str = Field(min_length=1, description="Artifact name, e.g. the executable's file name")
+    file_size: Optional[int] = Field(default=None, ge=0, description="File size as built")
+    stripped_size: Optional[int] = Field(
+        default=None, ge=0, description="File size without symbols/debug info (on-target size)"
+    )
+    text_size: Optional[int] = Field(default=None, ge=0, description="Code + read-only data")
+    data_size: Optional[int] = Field(default=None, ge=0, description="Initialized data")
+    bss_size: Optional[int] = Field(default=None, ge=0, description="Zero-initialized data")
+    sections: Optional[Dict[str, int]] = Field(
+        default=None, description="Size of each section (event payload only, not a column)"
+    )
 
 
 class DependencyNode(BaseModel):
@@ -169,6 +191,35 @@ def make_build_diagnostic(
     }
 
 
+def make_build_artifact(
+    tool: str,
+    name: str,
+    file_size: Any = None,
+    stripped_size: Any = None,
+    text_size: Any = None,
+    data_size: Any = None,
+    bss_size: Any = None,
+    sections: Optional[Mapping[str, Any]] = None,
+) -> Dict[str, Any]:
+    def size(value: Any) -> Optional[int]:
+        try:
+            return int(value) if value is not None else None
+        except (TypeError, ValueError):
+            return None
+
+    return {
+        "record_type": BUILD_ARTIFACT,
+        "tool": tool.lower(),
+        "name": name,
+        "file_size": size(file_size),
+        "stripped_size": size(stripped_size),
+        "text_size": size(text_size),
+        "data_size": size(data_size),
+        "bss_size": size(bss_size),
+        "sections": {str(k): int(v) for k, v in sections.items()} if sections else None,
+    }
+
+
 def make_dependency_node(
     tool: str, name: str, kind: Optional[str], tool_kind: Optional[str] = None
 ) -> Dict[str, Any]:
@@ -224,11 +275,16 @@ def finalize_build_diagnostics(
     root = source_root_for(base_dir, source_root)
     excluded = set(exclude_rules)
     runs: List[Dict[str, Any]] = []
+    artifacts: Dict[str, Dict[str, Any]] = {}
     merged: Dict[Tuple, Dict[str, Any]] = {}
     for record in records:
         kind = record.get("record_type")
         if kind == RUN:
             runs.append(record)
+            continue
+        if kind == BUILD_ARTIFACT:
+            artifact = _validated(BuildArtifact, record)
+            artifacts[artifact["name"]] = artifact  # the last report of an artifact wins
             continue
         if kind != BUILD_DIAGNOSTIC:
             raise ValueError(f"Unexpected record in build-diagnostics results: {kind}")
@@ -264,7 +320,11 @@ def finalize_build_diagnostics(
         ),
     )
     _fingerprint(diagnostics, ("tool", "build_target", "rule_id", "file", "message"))
-    return runs + [{"record_type": BUILD_DIAGNOSTIC, **d} for d in diagnostics]
+    return (
+        runs
+        + [{"record_type": BUILD_DIAGNOSTIC, **d} for d in diagnostics]
+        + [{"record_type": BUILD_ARTIFACT, **a} for _, a in sorted(artifacts.items())]
+    )
 
 
 def _fingerprint(items: List[Dict[str, Any]], fields: Sequence[str]) -> None:
@@ -333,6 +393,7 @@ def summarize_build_diagnostics(results: Sequence[Mapping[str, Any]]) -> Dict[st
     ]
     by_severity = Counter(d["severity"] for d in diagnostics)
     by_target = Counter(d["build_target"] or "(unknown)" for d in diagnostics)
+    artifacts = [_pick(BuildArtifact, r) for r in results if r.get("record_type") == BUILD_ARTIFACT]
     return {
         "tools": tools_used(results),
         "diagnostics_summary": {
@@ -342,7 +403,18 @@ def summarize_build_diagnostics(results: Sequence[Mapping[str, Any]]) -> Dict[st
         "by_rule": dict(Counter(d["rule_id"] or "(none)" for d in diagnostics).most_common()),
         "by_build_target": dict(sorted(by_target.items())),
         "files_with_diagnostics": len({d["file"] for d in diagnostics if d["file"]}),
+        # Numbers by artifact name, so they also reach the generic report_metrics table
+        # (e.g. artifact_sizes.rsp.stripped_size) for trends.
+        "artifact_sizes": {
+            a["name"]: {
+                key: a[key]
+                for key in ("file_size", "stripped_size", "text_size", "data_size", "bss_size")
+                if a[key] is not None
+            }
+            for a in artifacts
+        },
         "diagnostics": diagnostics,
+        "artifacts": artifacts,
     }
 
 

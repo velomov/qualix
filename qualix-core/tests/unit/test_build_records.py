@@ -11,13 +11,14 @@ from qualix.reports.build import (
     apply_path_map,
     finalize_build_diagnostics,
     finalize_dependencies,
+    make_build_artifact,
     make_build_diagnostic,
     make_build_run,
     make_dependency_edge,
     make_dependency_node,
     normalize_compiler_severity,
 )
-from qualix_gcc import build_target_of, parse_gcc_json
+from qualix_gcc import build_target_of, parse_gcc_json, parse_size_json
 from qualix_graphviz import parse_dot
 
 WORKDIR = "/build/tmp/work/rsp/1.0-r0"
@@ -217,3 +218,59 @@ def test_dot_adapter_maps_are_configurable(tmp_path):
         ("a", "static_library", None),
         (None, None, "public"),
     ]
+
+
+SIZE = {
+    "file": "/yocto/work/rsp/1.0-r0/build/rsp",
+    "file_size": 31684496,
+    "stripped_size": 6065168,
+    "text": 5632887,
+    "data": 426440,
+    "bss": 2488144,
+    "sections": {".text": 4100000, ".rodata": 900000},
+}
+
+
+def test_size_report_reads_binutils_sizes_from_metrics_json(tmp_path):
+    report = tmp_path / "metrics.json"
+    report.write_text(json.dumps({"generated": "x", "diagnostics": {}, "size": SIZE}))
+    [artifact] = parse_size_json(str(report))
+    assert (artifact["record_type"], artifact["tool"], artifact["name"]) == (
+        "build_artifact",
+        "binutils-size",
+        "rsp",
+    )
+    assert (
+        artifact["file_size"],
+        artifact["stripped_size"],
+        artifact["text_size"],
+        artifact["data_size"],
+        artifact["bss_size"],
+    ) == (31684496, 6065168, 5632887, 426440, 2488144)
+    assert artifact["sections"][".text"] == 4100000
+
+    bare = tmp_path / "size.json"
+    bare.write_text(json.dumps(SIZE))
+    assert parse_size_json(str(bare))[0]["name"] == "rsp"
+
+
+def test_size_report_without_sizes_is_rejected(tmp_path):
+    report = tmp_path / "metrics.json"
+    report.write_text(json.dumps({"diagnostics": {}}))
+    with pytest.raises(ValueError, match="no binary size"):
+        parse_size_json(str(report))
+
+
+def test_artifacts_are_kept_next_to_diagnostics(tmp_path):
+    records = [
+        make_build_run(BUILD_DIAGNOSTICS, "gcc", None, "x.json"),
+        make_build_artifact("binutils-size", "rsp", file_size=10, stripped_size=4),
+        make_build_diagnostic("gcc", "unused", "warning", rule_id="-Wunused", file="a.c", line=1),
+    ]
+    result = finalize_build_diagnostics(records, base_dir=str(tmp_path), source_root=str(tmp_path))
+    assert [r["record_type"] for r in result] == [
+        "analysis_run",
+        "build_diagnostic",
+        "build_artifact",
+    ]
+    assert result[-1]["stripped_size"] == 4 and result[-1]["text_size"] is None

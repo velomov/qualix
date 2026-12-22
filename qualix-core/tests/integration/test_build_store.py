@@ -305,3 +305,138 @@ def test_another_compiler_shares_the_diagnostics_table(db_url, project, workspac
         p=project,
     )
     assert [(t["tool"], t["n"]) for t in tools] == [("gcc", 3), ("rustc", 1)]
+
+
+def test_image_size_is_stored_with_the_build_diagnostics(db_url, project, workspace, tmp_path):
+    build = _build_dir(tmp_path)
+    metrics = tmp_path / "deploy" / "metrics.json"
+    metrics.parent.mkdir(exist_ok=True)
+    metrics.write_text(
+        json.dumps(
+            {
+                "size": {
+                    "file": "/yocto/build/rsp",
+                    "file_size": 31684496,
+                    "stripped_size": 6065168,
+                    "text": 5632887,
+                    "data": 426440,
+                    "bss": 2488144,
+                    "sections": {".text": 1},
+                }
+            }
+        )
+    )
+    repo = tmp_path / "repo"
+    extra = {
+        "rsp-image": {
+            "cwd": str(repo),
+            "metadata": {"component": "rsp"},
+            "parse": {
+                "with": "gcc",
+                "files": f"{build}/**/*.diag.json",
+                "source_root": str(repo),
+                "path_map": {WORKDIR: str(repo)},
+                "size_reports": [str(metrics)],
+            },
+        },
+        "rsp-image-no-size": {
+            "cwd": str(repo),
+            "parse": {
+                "with": "gcc",
+                "files": f"{build}/**/*.diag.json",
+                "size_reports": [str(tmp_path / "missing.json")],
+            },
+        },
+    }
+    config = _config(workspace, tmp_path, project, db_url, build, extra_tasks=extra)
+    _ok(workspace, config, "rsp-image")
+
+    [event] = SqlReportStore(db_url).load(project)
+    assert event["data"]["diagnostics_summary"]["total"] == 3
+    assert event["data"]["artifact_sizes"] == {
+        "rsp": {
+            "file_size": 31684496,
+            "stripped_size": 6065168,
+            "text_size": 5632887,
+            "data_size": 426440,
+            "bss_size": 2488144,
+        }
+    }
+    [row] = _rows(db_url, "SELECT * FROM build_artifacts_flat WHERE project = :p", p=project)
+    assert (row["name"], row["tool"], row["file_size"], row["stripped_size"], row["bss_size"]) == (
+        "rsp",
+        "binutils-size",
+        31684496,
+        6065168,
+        2488144,
+    )
+    assert row["component"] == "rsp"
+    # The sizes also reach the generic metrics table, for trends.
+    [metric] = _rows(
+        db_url,
+        "SELECT value FROM report_metrics_flat WHERE project = :p "
+        "AND name = 'artifact_sizes.rsp.stripped_size'",
+        p=project,
+    )
+    assert metric["value"] == 6065168
+
+    assert _run(workspace, config, "rsp-image-no-size").status != "success"
+
+
+def test_latest_and_daily_views_count_each_build_once(db_url, project, workspace, tmp_path):
+    build = _build_dir(tmp_path)
+    config = _config(workspace, tmp_path, project, db_url, build)
+    _ok(workspace, config, "rsp-build-diagnostics")
+    _ok(workspace, config, "rsp-build-diagnostics")
+
+    def count(view):
+        [row] = _rows(db_url, f"SELECT COUNT(*) AS n FROM {view} WHERE project = :p", p=project)
+        return row["n"]
+
+    # Two runs of the same build: every run is in the flat view, each build once in the others.
+    assert count("build_diagnostics_flat") == 6
+    assert count("build_diagnostics_latest") == 3
+    assert count("build_diagnostics_daily") == 3
+
+    # The first run happened a day earlier; a newer build then fixes the error.
+    [first] = _rows(
+        db_url,
+        "SELECT event_id, report_day FROM report_events WHERE project = :p "
+        "ORDER BY reported_at LIMIT 1",
+        p=project,
+    )
+    store = SqlReportStore(db_url)
+    with store.engine.begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE report_events SET report_day = :d, "
+                "reported_at = datetime(reported_at, '-1 day') WHERE event_id = :e"
+            ),
+            {"d": "2000-01-01", "e": first["event_id"]},
+        )
+    (build / "src" / "a" / "CMakeFiles" / "vsat_rsp_a.dir" / "a.c.o.diag.json").write_text(
+        json.dumps([_gcc_diag(HEADER, 3)])
+    )
+    _ok(workspace, config, "rsp-build-diagnostics")
+
+    latest = _rows(
+        db_url,
+        "SELECT severity, build_target FROM build_diagnostics_latest WHERE project = :p "
+        "ORDER BY build_target",
+        p=project,
+    )
+    assert [tuple(r.values()) for r in latest] == [
+        ("warning", "vsat_rsp_a"),
+        ("warning", "vsat_rsp_b"),
+    ]
+    daily = _rows(
+        db_url,
+        "SELECT report_day, COUNT(*) AS n FROM build_diagnostics_daily WHERE project = :p "
+        "GROUP BY report_day ORDER BY report_day",
+        p=project,
+    )
+    # The earlier day keeps its build with the error; today only the last build counts.
+    assert [(str(r["report_day"]), r["n"]) for r in daily] == [
+        ("2000-01-01", 3),
+        (str(first["report_day"]), 2),
+    ]

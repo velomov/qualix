@@ -30,6 +30,7 @@ _HINTS = {
     "upload_raw_reports": {"x-ui-group": "Pages"},
     "preview": {"x-ui-group": "Behaviour"},
     "timeout": {"x-ui-group": "Behaviour", "x-ui-advanced": True},
+    "retries": {"x-ui-group": "Behaviour", "x-ui-advanced": True},
     "ca_bundle": {"format": "path", "x-ui-group": "Behaviour", "x-ui-advanced": True},
     "output_directory": {"format": "path", "x-ui-group": "Behaviour", "x-ui-advanced": True},
     "user_env": {"x-ui-group": "Behaviour", "x-ui-advanced": True},
@@ -79,6 +80,12 @@ class ConfluencePublishConfig(BaseModel):
     api_token: Optional[SecretStr] = Field(default=None, exclude=True, repr=False)
     ca_bundle: Optional[str] = Field(default=None, description="Optional trusted CA bundle path")
     timeout: int = Field(default=60, ge=1, description="Timeout in seconds for each HTTP request")
+    retries: int = Field(
+        default=3,
+        ge=0,
+        le=10,
+        description="Retries of a request after a transient network error or HTTP 429/502/503/504",
+    )
     preview: bool = Field(default=False, description="Write storage XML without network access")
     full_width: bool = Field(default=True, description="Use full-width Confluence pages")
     upload_raw_reports: bool = Field(

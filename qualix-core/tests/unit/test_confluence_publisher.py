@@ -330,3 +330,78 @@ def test_credentials_in_config_resolve_without_environment_and_stay_hidden(tmp_p
             config(tmp_path, api_token={"invalid": "plain-test-token"})
         )
     assert "plain-test-token" not in str(error.value)
+
+
+def retrying_client(tmp_path, outcomes, **settings):
+    from qualix_confluence.publisher import ConfluenceClient
+
+    client = ConfluenceClient(
+        ConfluencePublishConfig.model_validate(
+            config(tmp_path, server_user="test-user", api_token="test-token", **settings)
+        )
+    )
+    client.opener = Mock()
+    client.opener.open.side_effect = outcomes
+    client.sleep = Mock()
+    return client
+
+
+def http_error(code, retry_after=None):
+    from email.message import Message
+    from urllib.error import HTTPError
+
+    headers = Message()
+    if retry_after is not None:
+        headers["Retry-After"] = retry_after
+    return HTTPError("https://example.invalid", code, "error", headers, None)
+
+
+def ok():
+    import io
+
+    return io.BytesIO(b'{"ok": true}')
+
+
+def test_transient_failures_are_retried_with_backoff(tmp_path):
+    from urllib.error import URLError
+
+    client = retrying_client(
+        tmp_path, [URLError(ConnectionRefusedError("refused")), http_error(429, "7"), ok()]
+    )
+    assert client.request("POST", "/rest/api/content", {}) == {"ok": True}
+    assert [call.args[0] for call in client.sleep.call_args_list] == [1.0, 7.0]
+
+
+@pytest.mark.parametrize(
+    "failure", [TimeoutError("timed out"), ConnectionResetError("reset"), "502", "504"]
+)
+def test_failures_after_sending_are_retried_only_for_reads(tmp_path, failure):
+    error = http_error(int(failure)) if isinstance(failure, str) else failure
+    client = retrying_client(tmp_path, [error, ok()])
+    assert client.request("GET", "/rest/api/content/1") == {"ok": True}
+    client = retrying_client(tmp_path, [error, ok()])
+    with pytest.raises(RuntimeError):
+        client.request("PUT", "/rest/api/content/1", {})
+    assert client.opener.open.call_count == 1
+
+
+def test_connection_error_names_the_reason_once_retries_are_exhausted(tmp_path):
+    from urllib.error import URLError
+
+    client = retrying_client(
+        tmp_path, [URLError("[Errno -3] Temporary failure in name resolution")] * 3, retries=2
+    )
+    with pytest.raises(RuntimeError) as error:
+        client.request("GET", "/rest/api/content/1?expand=version")
+    message = str(error.value)
+    assert "GET /rest/api/content/1: [Errno -3] Temporary failure in name resolution" in message
+    assert "after 3 attempts" in message
+    assert "expand" not in message
+    assert [call.args[0] for call in client.sleep.call_args_list] == [1.0, 2.0]
+
+
+def test_permanent_http_errors_are_not_retried(tmp_path):
+    client = retrying_client(tmp_path, [http_error(409), ok()])
+    with pytest.raises(RuntimeError, match="returned HTTP 409; check"):
+        client.request("PUT", "/rest/api/content/1", {})
+    client.sleep.assert_not_called()

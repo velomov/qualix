@@ -6,6 +6,7 @@ import json
 import os
 import re
 import ssl
+import time
 import uuid
 from html.entities import html5
 from typing import Any, Dict
@@ -73,6 +74,12 @@ class AttachmentRedirect(HTTPRedirectHandler):
 
 
 class ConfluenceClient:
+    # Confluence did not process the request: any method may be repeated.
+    TRANSIENT_HTTP = frozenset({429, 503})
+    # A gateway failed, but the request may have been applied: only a GET may be repeated.
+    TRANSIENT_GET_HTTP = frozenset({502, 504})
+    MAX_BACKOFF = 60.0
+
     def __init__(self, config: ConfluencePublishConfig):
         self.config = config
         user = config.server_user or os.environ.get(config.user_env)
@@ -87,6 +94,7 @@ class ConfluenceClient:
         context = ssl.create_default_context(cafile=config.ca_bundle)
         self.opener = build_opener(NoRedirect(), HTTPSHandler(context=context))
         self.download_opener = build_opener(AttachmentRedirect(), HTTPSHandler(context=context))
+        self.sleep = time.sleep
 
     def request(self, method: str, path: str, payload=None, *, headers=None, binary=False):
         if not path.startswith("/") or path.startswith("//") or urlsplit(path).netloc:
@@ -108,19 +116,56 @@ class ConfluenceClient:
             },
             method=method,
         )
+        opener = self.download_opener if binary else self.opener
+        attempt = 0
+        while True:
+            attempt += 1
+            try:
+                with opener.open(request, timeout=self.config.timeout) as response:
+                    return response.read() if binary else json.load(response)
+            except HTTPError as error:
+                retry_after = error.headers.get("Retry-After") if error.headers else None
+                if error.code in self.TRANSIENT_HTTP or (
+                    method == "GET" and error.code in self.TRANSIENT_GET_HTTP
+                ):
+                    if attempt <= self.config.retries:
+                        self.backoff(attempt, retry_after)
+                        continue
+                raise RuntimeError(
+                    f"Confluence {method} {path.split('?')[0]} returned HTTP {error.code}"
+                    f"{self.attempts(attempt)}; check permissions, authentication and page version"
+                ) from None
+            except URLError as error:
+                # Raised while connecting or sending: the request did not reach Confluence whole.
+                if attempt <= self.config.retries:
+                    self.backoff(attempt)
+                    continue
+                raise RuntimeError(
+                    f"Cannot connect to Confluence ({method} {path.split('?')[0]}: "
+                    f"{error.reason}){self.attempts(attempt)}; "
+                    "check server_url, network and trusted CA bundle"
+                ) from None
+            except (TimeoutError, ConnectionError) as error:
+                # Raised while awaiting the response: only a GET is known to be safe to repeat.
+                if method == "GET" and attempt <= self.config.retries:
+                    self.backoff(attempt)
+                    continue
+                raise RuntimeError(
+                    f"Confluence {method} {path.split('?')[0]} failed awaiting the response "
+                    f"({error or type(error).__name__}){self.attempts(attempt)}; "
+                    "check network and timeout"
+                ) from None
+
+    @staticmethod
+    def attempts(attempt: int) -> str:
+        return f" after {attempt} attempts" if attempt > 1 else ""
+
+    def backoff(self, attempt: int, retry_after=None) -> None:
         try:
-            opener = self.download_opener if binary else self.opener
-            with opener.open(request, timeout=self.config.timeout) as response:
-                return response.read() if binary else json.load(response)
-        except HTTPError as error:
-            raise RuntimeError(
-                f"Confluence {method} {path.split('?')[0]} returned HTTP {error.code}; "
-                "check permissions, authentication and page version"
-            ) from None
-        except URLError:
-            raise RuntimeError(
-                "Cannot connect to Confluence; check server_url, network and trusted CA bundle"
-            ) from None
+            delay = float(retry_after)
+        except (TypeError, ValueError):
+            delay = 2.0 ** (attempt - 1)
+        self.sleep(min(max(delay, 0.0), self.MAX_BACKOFF))
 
     def attach(self, page_id: str, attachment: Attachment) -> dict:
         filename = attachment["filename"]

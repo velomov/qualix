@@ -51,6 +51,7 @@ parent_page_id = "123456"
 | `user_env` / `token_env` | `CONFLUENCE_USER` / `CONFLUENCE_API_TOKEN` | Environment variables holding the credentials. |
 | `ca_bundle` | | Trusted corporate CA bundle. |
 | `timeout` | `60` | Seconds per HTTP request. |
+| `retries` | `3` | Retries of a request after a transient failure, with exponential backoff (1 s, 2 s, 4 s…) or the server's `Retry-After`. Any request is retried on HTTP 429/503 or when it could not be sent; only reads are retried on timeouts, dropped connections and HTTP 502/504, since a write may already have been applied. |
 | `preview` | `false` | Render locally, no network access and no credentials. |
 | `full_width` | `true` | Full-width pages (published and draft views). |
 | `upload_raw_reports` | `true` | Attach the archived raw reports in a collapsed section. |

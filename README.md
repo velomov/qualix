@@ -132,6 +132,7 @@ Other folders: [docs/](docs/) (documentation), [examples/](examples/), [dev/](de
 | | |
 |---|---|
 | [Quick start](docs/QUICKSTART.md) | From nothing to a gated run in ten minutes. |
+| [User guide](docs/USER_GUIDE.md) | Examples for CMake, Make, Maven and analyzers; troubleshooting. |
 | [Configuration](docs/CONFIGURATION.md) | Every key: tasks, templates, variables, sinks, gates, hooks, cache, profiles, commands. |
 | [Writing plugins](docs/PLUGIN_API.md) | Parsers, report types, sinks and templates with `qualix.api`. |
 | [Events](docs/EVENTS.md) | The event format shared by parsers, sinks, gates and dashboards. |
@@ -139,6 +140,7 @@ Other folders: [docs/](docs/) (documentation), [examples/](examples/), [dev/](de
 | [Architecture](docs/ARCHITECTURE.md) | Layers, contracts, a run step by step. |
 | [Web interface](qualix-web/README.md) | qualix-web: graph, live runs, forms, Docker, users and roles. |
 | [Example](examples/qualix.toml) | CMake, Makefile, Python, Rust and parse-only components in one file. |
+| [Documentation style guide](docs/STYLE_GUIDE.md) | Simplified Technical English (ASD-STE100) rules for the documentation. |
 | [Contributing](CONTRIBUTING.md) | Development setup, tests, conventions, repository layout. |
 
 ## Coming from Qualix 0.1

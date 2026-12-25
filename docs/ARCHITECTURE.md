@@ -98,3 +98,10 @@ works with any qualix speaking the same protocol version.
 
 Plugins are packages with a `qualix.plugins` entry point, or local `.py` files listed in
 `plugins:`.
+
+## Security considerations
+
+- Keep credentials out of configuration files: use the environment or `.env` (`${env:NAME}`).
+- Sinks that publish over the network (Confluence) verify TLS and never forward credentials on
+  redirects.
+- Reports and logs may contain sensitive data (paths, captured output); review what you publish.

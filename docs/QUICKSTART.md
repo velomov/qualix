@@ -9,9 +9,14 @@ commands of your project.
 Install the `qualix` command and the standard plugins. Then show the available plugins:
 
 ```bash
-pip install qualix                    # or, from a clone: make install
+git clone https://github.com/velomov/qualix.git
+cd qualix
+pip install ./qualix-core ./qualix-plugins/* ./qualix-cli
 qualix plugins                        # shows the parsers, sinks, and report types
 ```
+
+Qualix is not on PyPI. The PyPI package with the name `qualix` is a different project. Do not
+install it.
 
 ## 2. Describe your project
 

@@ -45,19 +45,11 @@ verbs. Examples are *install*, *run*, and *parse*.
 | Sinks are opened before any task runs, so connection errors appear immediately. | Qualix opens the sinks before it starts the tasks. Thus, you see connection errors immediately. |
 | Running the command manually may help when it's failing. | If the command fails, run it manually. |
 
-## Pages that use STE
+## Where to use STE
 
-These pages use the rules on this page:
-
-- the [home page](index.md)
-- the [quick start](QUICKSTART.md)
-- the [user guide](USER_GUIDE.md)
-- the [configuration](CONFIGURATION.md)
-- the introduction to the [standard plugins](plugins/index.md)
-- this style guide.
-
-The other pages are older than this guide. When you change one of their sections, write that
-section in STE.
+Use these rules in all the documentation: the pages in `docs/`, the README of each package,
+`CONTRIBUTING.md`, and `SECURITY.md`. The only exception is `docs/archive`, which describes old
+versions of Qualix.
 
 A person must do the STE check, because the build does not do it.
 Use the dictionary in the standard to make sure that each word is approved.

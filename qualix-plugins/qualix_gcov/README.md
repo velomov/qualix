@@ -1,22 +1,24 @@
 # qualix-gcov
 
-Parser `gcov`: reads gcovr JSON coverage reports and produces `coverage` events with line,
-branch and function counts per file and per function. Qualix does not run gcov or gcovr: the
-task's command does.
+The parser `gcov` reads the JSON coverage reports of gcovr and makes `coverage` events. The events
+contain the line, branch, and function counts for each file and each function. Qualix does not run
+gcov or gcovr. The command of the task runs them.
 
-Installed with Qualix (`pip install qualix`) or on its own
-(`pip install qualix-gcov`). The plugin is found through its entry point.
+The plugin is [installed](../../README.md#install) with Qualix from the repository. Qualix finds it
+through its entry point.
 
-## Producing the report
+## How to make the report
 
-Build with coverage instrumentation (`--coverage`), run the tests, then:
+1. Build the software with coverage data (`--coverage`).
+2. Run the tests.
+3. Run gcovr:
 
-```sh
-gcovr --root . build --json ${out}/coverage.json
-```
+   ```sh
+   gcovr --root . build --json ${out}/coverage.json
+   ```
 
-Older gcovr versions use `--json=FILE` or `--json --output FILE`. Any build system works
-(CMake, Make, Meson, Bazel...) as long as gcovr can find the `.gcda`/`.gcno` files.
+Older versions of gcovr use `--json=FILE` or `--json --output FILE`. You can use all build systems,
+such as CMake, Make, Meson, and Bazel, if gcovr can find the `.gcda` and `.gcno` files.
 
 ```yaml
 components:
@@ -43,28 +45,32 @@ components:
 
 ## `parse:` options
 
-| Option | Default | Meaning |
+| Option | Default | Description |
 |---|---|---|
 | `with` | | `gcov` |
-| `files` | `coverage.json` | Glob or list, relative to the task's `cwd`. |
-| `required` | `true` | When `false`, no matching file is not an error. |
-| `coverage_root` | the task's `cwd` | The `--root` given to gcovr. gcovr writes paths relative to it; set it so stored paths are correct. |
-| `source_root` | the git work tree | Stored paths are relative to it, so they match the other tables. |
+| `files` | `coverage.json` | A glob or a list, relative to the `cwd` of the task. |
+| `required` | `true` | If this is `false`, it is not an error when no file matches. |
+| `coverage_root` | the `cwd` of the task | The `--root` of gcovr. The paths from gcovr are relative to it. Set it to get correct stored paths. |
+| `source_root` | the git work tree | The stored paths are relative to this directory. Thus, they are the same as in the other tables. |
 
 ## Data
 
-The `coverage` event summary (`data`) holds `summary` (line, branch and function percentages),
-`counts` (`lines_*`, `branches_*`, `functions_*` totals and covered counts), and `files[]` and
-`functions[]`. In a SQL store, each file and function is
-written to `report_coverage`, next to the static-analysis and complexity tables. See
+The summary of the `coverage` event (`data`) contains:
+
+- `summary`: the line, branch, and function percentages
+- `counts`: the totals and the covered counts (`lines_*`, `branches_*`, `functions_*`)
+- `files[]` and `functions[]`.
+
+In an SQL store, each file and function also goes into the table `report_coverage`. The tables for
+static analysis and complexity are in the same database. Refer to
 [docs/ANALYSIS_DATA_MODEL.md](../../docs/ANALYSIS_DATA_MODEL.md) and
 [docs/EVENTS.md](../../docs/EVENTS.md).
 
 ## Troubleshooting
 
-* **Paths look wrong or do not match other tools' paths**: set `coverage_root` to gcovr's
-  `--root` and check `source_root`.
-* **0 % or missing files**: gcovr found no `.gcda` files; the tests did not run, or ran from
-  another build directory.
-* **"Failed to parse gcovr JSON"**: the file is not gcovr JSON (e.g. `--json-summary` or
-  Cobertura XML was written instead).
+* **The paths are incorrect or different from the paths of other tools**: Set `coverage_root` to the
+  `--root` of gcovr. Then examine `source_root`.
+* **The coverage is 0 %, or files are missing**: gcovr did not find `.gcda` files. The tests did not
+  run, or they ran from a different build directory.
+* **"Failed to parse gcovr JSON"**: The file is not gcovr JSON. For example, the command wrote
+  `--json-summary` or Cobertura XML.

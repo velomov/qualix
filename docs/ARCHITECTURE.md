@@ -1,7 +1,8 @@
 # Architecture
 
-Qualix orchestrates; it never measures. Tools run as ordinary commands, Qualix reads the reports
-they leave behind, turns them into **events** and hands the events to **sinks**.
+Qualix controls the tools, but it does not measure the software. The tools run as usual commands.
+Qualix reads the reports that they write and changes them into **events**. Then it sends the events
+to **sinks**.
 
 ```
                      qualix.yaml (+ includes, profiles, .env)
@@ -28,80 +29,95 @@ they leave behind, turns them into **events** and hands the events to **sinks**.
 
 | Distribution | Contents | Depends on |
 |---|---|---|
-| `qualix-core` (import `qualix`) | engine, plugin API, data model, run sessions, documents, protocol | pydantic, yaml/toml, SQLAlchemy |
-| `qualix-*` plugins | one tool's format or one destination | `qualix-core` |
-| `qualix` (import `qualix_cli`) | the `qualix` command: arguments, console output, exit codes | `qualix-core`, standard plugins |
-| `qualix-web` | web interface | the `qualix` command (protocol v1) |
+| `qualix-core` (import `qualix`) | The engine, the plugin API, the data model, the run sessions, the documents, and the protocol. | pydantic, yaml/toml, SQLAlchemy |
+| `qualix-*` plugins | The format of one tool, or one destination. | `qualix-core` |
+| `qualix` (import `qualix_cli`) | The `qualix` command: arguments, console output, and exit codes. | `qualix-core`, standard plugins |
+| `qualix-web` | The web interface. | The `qualix` command (protocol v1) |
 
-`pip install qualix` gives the command and the standard plugins; the library alone is
-`qualix-core`. The CLI holds no logic of its own: a run is `qualix.engine.session`
-(`prepare`, `execute`), and what `--format json` prints comes from `qualix.engine.documents`, so
-any other front end gets exactly the same behaviour.
+The `qualix` distribution gives the command and the standard plugins. The library alone is
+`qualix-core`.
+
+The CLI has no logic of its own. A run is `qualix.engine.session` (`prepare`, `execute`). The output
+of `--format json` comes from `qualix.engine.documents`. Thus, all front ends operate in the same
+way.
 
 ## Layers and their contracts
 
-| Layer | Knows | Does not know |
+| Layer | Contains | Does not contain |
 |---|---|---|
-| CLI (`qualix_cli`: `app.py`, `commands.py`) | commands, options, console output, exit codes | task semantics |
-| Engine (`engine/`) | tasks, processes, scheduling, events, gates | any tool, report format, destination |
-| Plugin API (`qualix.api`) | `Parser`, `ReportType`, `Sink`, `Options`, `Context`, `RunContext`, `TaskOutcome`, base parsers, `records` helpers | the engine's internals |
-| Plugins (`qualix.std`, `qualix-plugins/*`) | one tool's report format, or one destination | other plugins, commands, storage of others |
-| Data model (`reports/`) | records, events, the SQL history and its views | where events come from |
+| CLI (`qualix_cli`: `app.py`, `commands.py`) | Commands, options, console output, and exit codes. | The operation of the tasks. |
+| Engine (`engine/`) | Tasks, processes, the schedule, events, and gates. | Tools, report formats, and destinations. |
+| Plugin API (`qualix.api`) | `Parser`, `ReportType`, `Sink`, `Options`, `Context`, `RunContext`, `TaskOutcome`, base parsers, and `records` helpers. | The internal parts of the engine. |
+| Plugins (`qualix.std`, `qualix-plugins/*`) | The report format of one tool, or one destination. | Other plugins, commands, and the storage of other plugins. |
+| Data model (`reports/`) | Records, events, the SQL history, and its views. | The source of the events. |
 
-Rules that keep the coupling low:
+These rules keep the layers independent:
 
-- **Only the engine starts processes.** Plugins never run tools, so a parser works whatever built
-  the report and can be tested with a sample file.
-- **Only sinks see destinations.** Parsers return records; storage, dashboards and notifications
-  are sinks configured once.
-- **Plugins import only `qualix.api`.** It is versioned (`API_VERSION`); `setup(app)` may require a
-  version.
-- **The engine has no tool names.** Even the standard report types and sinks are a plugin
-  (`qualix.std`), loaded like the others.
-- **Events are the contract** between producers and consumers ([EVENTS.md](EVENTS.md)); report
-  types added by plugins reach the database (`report_metrics`), gates and BI tools unchanged.
+- **Only the engine starts processes.** Plugins do not run tools. Thus, a parser operates correctly
+  with a report from all sources, and you can test it with a sample file.
+- **Only sinks know the destinations.** Parsers return records. Storage, dashboards, and
+  notifications are sinks, and you configure them one time.
+- **Plugins import only `qualix.api`.** This API has a version (`API_VERSION`). The function
+  `setup(app)` can specify the version that it must have.
+- **The engine does not contain names of tools.** The standard report types and sinks are also a
+  plugin (`qualix.std`). Qualix loads it in the same way as the other plugins.
+- **Events are the contract** between the parsers and the sinks. Refer to [Events](EVENTS.md).
+  Report types from plugins go to the database (`report_metrics`), the gates, and the BI tools
+  without changes.
 
-## A run, step by step
+## The sequence of a run
 
-1. **Configuration**: the file, its includes and profiles are merged, validated and expanded;
-   every task is resolved (command, cwd, env, timeout, parse settings, dependencies) before
-   anything runs. `qualix show` prints this resolved form.
-2. **Checks**: parser/sink options validated against each plugin's `Options`; sinks opened
-   (databases connected); working directories locked.
-3. **Scheduling**: a task starts when its `needs`/`after` are done; up to `jobs` at once. A failed
-   `needs` blocks its dependents (they record a `blocked` event).
-4. **Execution**: unless cached, the command runs with its log in `<archive_dir>/logs/<run>/`.
-5. **Parsing**: files matching `parse.files` (or the parser's defaults) are parsed even if the
-   command failed; missing required reports are errors.
-6. **Events**: one per parsed report, summarized by its report type, with git info and
-   content-addressed snapshots of the report files; gates evaluate it.
-7. **Sinks**: `write` per event; at the end, `close` (dashboards publish) and the hooks.
-8. **Exit code**: non-zero if a task is not ok (failed, error, blocked, failed gate) unless
-   `allow_failure`, or a sink failed.
+1. **Configuration.** Qualix merges the file, its includes, and its profiles. Then it validates and
+   expands them. It calculates all the values of each task before it starts a command. These values
+   are the command, `cwd`, `env`, `timeout`, the `parse` settings, and the dependencies. To see
+   them, use the command `qualix show`.
+2. **Checks.** Qualix validates the options of the parsers and sinks with the `Options` of each
+   plugin. It opens the sinks, connects to the databases, and locks the directories of the tasks.
+3. **Schedule.** A task starts when the tasks in its `needs` and `after` are complete. The maximum
+   number of tasks at the same time is `jobs`. If a task in `needs` fails, the tasks that depend on
+   it are blocked. Each of these tasks records a `blocked` event.
+4. **Command.** If there is no result in the cache, Qualix runs the command. The log goes to
+   `<archive_dir>/logs/<run>/`.
+5. **Reports.** Qualix parses the files that match `parse.files` or the defaults of the parser. It
+   does this also if the command failed. If a necessary report is missing, the task has an error.
+6. **Events.** Qualix makes one event for each report. The report type makes the summary. The event
+   contains git data and refers to copies of the report files. The gates examine the event.
+7. **Sinks.** Qualix calls `write` for each event. At the end, it calls `close`, and the dashboards
+   publish. Then the hooks run.
+8. **Exit code.** The exit code is not zero if a sink failed. It is also not zero if a task failed,
+   had an error, was blocked, or had a failed gate. `allow_failure` prevents this for its task.
 
 ## Front ends
 
-The CLI has a machine-readable side for CI systems, scripts and graphical front ends:
-`run --format jsonl` (a stream of protocol messages, `qualix schema --protocol`), `--format json`
-documents for `graph`, `list`, `show`, `check`, `plugins`, run manifests in
-`<archive_dir>/runs/`, and plugin presentation metadata (titles, categories, icons, examples,
-option schemas with UI hints). [qualix-web](../qualix-web/README.md) is built only on these: it starts
-`qualix` processes and reads their output, so it never depends on the engine's internals and
-works with any qualix speaking the same protocol version.
+The CLI has an output for CI systems, scripts, and graphical front ends:
 
-## Extending
+- `run --format jsonl` writes a stream of protocol messages. For their schema, use the command
+  `qualix schema --protocol`.
+- `--format json` writes a document for `graph`, `list`, `show`, `check`, and `plugins`.
+- The directory `<archive_dir>/runs/` contains a manifest for each run.
+- The plugins supply data for forms: titles, categories, icons, examples, and option schemas with UI
+  hints.
 
-- A new tool: a `Parser` (often 20 lines on a base parser), see [PLUGIN_API.md](PLUGIN_API.md).
-- A new kind of report: a `ReportType`.
-- A new destination or notification: a `Sink`.
-- Reusable task sets: templates in the configuration, or shipped by a plugin.
+[qualix-web](../qualix-web/README.md) uses only this output. It starts `qualix` processes and reads
+their output. It does not depend on the internal parts of the engine. Thus, you can use it with each
+version of Qualix that has the same protocol version.
 
-Plugins are packages with a `qualix.plugins` entry point, or local `.py` files listed in
-`plugins:`.
+## How to extend Qualix
 
-## Security considerations
+- For a new tool, write a `Parser`. With a base parser, 20 lines are frequently sufficient. Refer to
+  [Writing plugins](PLUGIN_API.md).
+- For a new type of report, write a `ReportType`.
+- For a new destination or notification, write a `Sink`.
+- For a set of tasks that you can use again, write a template in the configuration or in a plugin.
 
-- Keep credentials out of configuration files: use the environment or `.env` (`${env:NAME}`).
-- Sinks that publish over the network (Confluence) verify TLS and never forward credentials on
-  redirects.
-- Reports and logs may contain sensitive data (paths, captured output); review what you publish.
+A plugin is a package with a `qualix.plugins` entry point, or a local `.py` file in the `plugins:`
+list.
+
+## Security
+
+- Do not write credentials in the configuration files. Use the environment or `.env`
+  (`${env:NAME}`).
+- Sinks that publish through the network (Confluence) verify TLS. They do not send credentials to a
+  redirect address.
+- Reports and logs can contain sensitive data, such as paths and the output of commands. Examine
+  this data before you publish it.

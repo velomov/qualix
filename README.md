@@ -129,6 +129,8 @@ Other folders: [docs/](docs/) (documentation), [examples/](examples/), [dev/](de
 
 ## Documentation
 
+Read it as a site at <https://velomov.github.io/qualix/>, or here:
+
 | | |
 |---|---|
 | [Quick start](docs/QUICKSTART.md) | From nothing to a gated run in ten minutes. |

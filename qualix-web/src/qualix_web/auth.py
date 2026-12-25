@@ -2,8 +2,8 @@
 
 Modes: ``none`` (local use, everyone is admin), ``local`` (users file with scrypt password
 hashes and a signed, HttpOnly, SameSite=Strict session cookie), ``proxy`` (an authenticating
-reverse proxy such as oauth2-proxy passes the user and groups in headers; only trusted proxy
-addresses are believed).
+reverse proxy such as oauth2-proxy passes the user and groups in headers; they are believed only
+when the direct peer is a trusted proxy).
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ from typing import Dict, List, Optional
 from fastapi import HTTPException, Request
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
-from qualix_web.settings import ROLES, Settings, write_private
+from qualix_web.settings import ROLES, Address, Settings, parse_address, write_private
 
 COOKIE = "qualix_session"
 _SCRYPT = {"n": 2**14, "r": 8, "p": 1}
@@ -150,6 +150,7 @@ class Authenticator:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
         self.mode = settings.auth
+        self.trusted = settings.trusted if self.mode == "proxy" else []
         self.users = UserStore(settings.users_path)
         self.serializer = URLSafeTimedSerializer(settings.session_key(), salt="qualix-session")
         self._attempts: Dict[str, List[float]] = {}
@@ -174,9 +175,32 @@ class Authenticator:
             raise HTTPException(401, "Unknown user")
         return User(data["u"], role)
 
+    def _is_trusted(self, address: Optional[Address]) -> bool:
+        return address is not None and any(address in network for network in self.trusted)
+
+    def client_address(self, request: Request) -> Optional[str]:
+        """The address of the user, for the audit log only: never use it to grant access.
+
+        Each proxy appends the address of its peer to X-Forwarded-For, so the list is read from
+        the end and only as far as trusted proxies wrote it; the rest can be made up.
+        """
+        peer = request.client.host if request.client else None
+        if not self._is_trusted(parse_address(peer or "")):
+            return peer
+        client = peer
+        hops = ",".join(request.headers.getlist("x-forwarded-for")).split(",")
+        for hop in reversed(hops):
+            address = parse_address(hop)
+            if address is None:
+                break
+            client = str(address)
+            if not self._is_trusted(address):
+                break
+        return client
+
     def _proxy_user(self, request: Request) -> User:
-        client = request.client.host if request.client else ""
-        if client not in self.settings.trusted:
+        peer = request.client.host if request.client else ""
+        if not self._is_trusted(parse_address(peer)):
             raise HTTPException(401, "Requests must come through the authenticating proxy")
         name = request.headers.get(self.settings.proxy_user_header, "").strip()
         if not name:

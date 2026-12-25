@@ -79,7 +79,8 @@ def resolve_repository_links(app, doctree):
                 refexplicit=True,
             )
         else:
-            link = nodes.reference(refuri=SOURCE_URL + path, internal=False)
+            anchor = f"#{node['reftargetid']}" if node.get("reftargetid") else ""
+            link = nodes.reference(refuri=SOURCE_URL + path + anchor, internal=False)
         link += node.children
         node.replace_self(link)
 

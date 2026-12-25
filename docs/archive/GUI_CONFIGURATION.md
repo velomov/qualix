@@ -15,7 +15,7 @@ The Qualix GUI configuration system provides:
 
 ### 1. Extension Auto-Discovery
 
-When you install an extension package (e.g., `pip install qualix-junit`), it automatically becomes available in the GUI if it exports `EXTENSION_METADATA`.
+When you install an extension package, it automatically becomes available in the GUI if it exports `EXTENSION_METADATA`.
 
 ### 2. Pydantic-Based Validation
 
@@ -422,7 +422,7 @@ __all__ = [
 ]
 ```
 
-After installing this extension (`pip install qualix-docker`), it would automatically appear in the GUI with proper forms for configuring build and run actions!
+After installing this extension, it would automatically appear in the GUI with proper forms for configuring build and run actions!
 
 ## Troubleshooting
 
@@ -455,7 +455,7 @@ After installing this extension (`pip install qualix-docker`), it would automati
 
 - Install GUI dependencies:
   ```bash
-  pip install qualix[gui]
+  # install Qualix from a clone of the repository (it is not on PyPI)
   # or
   pip install PyQt5 qtpy
   ```

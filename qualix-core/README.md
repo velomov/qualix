@@ -1,20 +1,21 @@
 # qualix-core
 
-The Qualix library: the task engine, the plugin API and the report data model. It has no command
-line: install [`qualix`](../qualix-cli/README.md) for the `qualix` command, and
-[`qualix-web`](../qualix-web/README.md) for the web interface.
+This is the Qualix library. It contains the task engine, the plugin API, and the data model for the
+reports. It has no command line. For the `qualix` command, install
+[`qualix`](../qualix-cli/README.md). For the web interface, install
+[`qualix-web`](../qualix-web/README.md).
 
-Depend on `qualix-core` when you write a **plugin** or another **front end**.
+Use `qualix-core` as a dependency when you write a **plugin** or a different **front end**.
 
-| Module | |
+| Module | Contents |
 |---|---|
-| `qualix.api` | Plugin API: `Parser`, `ReportType`, `Sink`, `Options`, `ui()` hints, base parsers for the shared data model, `qualix.api.records` helpers. See [Writing plugins](../docs/PLUGIN_API.md). |
-| `qualix.engine` | Configuration (load, validate, expand), planning (`select`, `plan`), `Runner`, executor, locks, cache, gates, migration/conversion, JSON schemas. |
-| `qualix.engine.session` | A complete run without any user interface: `prepare(RunRequest)` then `execute(prepared, reporter)`, returning a `RunResult` with the exit code. |
-| `qualix.engine.documents` | The JSON documents front ends consume: graph, tasks, plan, check (structured errors), plugins. |
-| `qualix.engine.protocol` | The CLI protocol (version 1): message models, JSON-lines writer and reporter. |
-| `qualix.reports` | Records, events and the history stores (JSON file, SQL with BI views). |
-| `qualix.std` | Built-in plugin: standard report types and the `store`, `records`, `summary` sinks. |
+| `qualix.api` | The plugin API: `Parser`, `ReportType`, `Sink`, `Options`, the `ui()` hints, the base parsers for the shared data model, and the `qualix.api.records` helpers. Refer to [Writing plugins](../docs/PLUGIN_API.md). |
+| `qualix.engine` | The configuration (load, validate, expand), the plan (`select`, `plan`), `Runner`, the executor, the locks, the cache, the gates, the conversion of formats, and the JSON schemas. |
+| `qualix.engine.session` | A full run without a user interface. Call `prepare(RunRequest)`, and then `execute(prepared, reporter)`. The result is a `RunResult` with the exit code. |
+| `qualix.engine.documents` | The JSON documents for front ends: graph, tasks, plan, check (structured errors), and plugins. |
+| `qualix.engine.protocol` | The CLI protocol (version 1): the message models, and the writer and reporter for JSON lines. |
+| `qualix.reports` | The records, the events, and the history stores (a JSON file, or SQL with BI views). |
+| `qualix.std` | The internal plugin: the standard report types, and the sinks `store`, `records`, and `summary`. |
 
 ```python
 from qualix.engine import Reporter, session
@@ -26,5 +27,6 @@ result = session.execute(prepared, reporter=Reporter())  # Reporter: override to
 print(result.status, result.counts)
 ```
 
-Plugins are found through the `qualix.plugins` entry-point group. Optional extras:
-`qualix-core[postgresql]`, `qualix-core[mariadb]` (database drivers for the history store).
+Qualix finds the plugins through the entry point group `qualix.plugins`. For a PostgreSQL or MariaDB
+history store, install the extra `qualix-core[postgresql]` or `qualix-core[mariadb]`. These extras
+contain the database drivers.

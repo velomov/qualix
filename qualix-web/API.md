@@ -1,34 +1,43 @@
 # qualix-web HTTP API (v1)
 
-Base path `/api/v1`. JSON everywhere (UTF-8). Timestamps: UTC ISO 8601 (`...Z`).
-Interactive documentation: `/api/docs` (OpenAPI 3, generated; `/api/openapi.json`).
+The base path is `/api/v1`. All data is JSON (UTF-8). All times are in UTC, in ISO 8601 format
+(`...Z`). For the interactive documentation, go to `/api/docs` (OpenAPI 3, from the code:
+`/api/openapi.json`).
 
-Most read endpoints return the **documents of the qualix CLI** (`--format json`, protocol v1,
-see `qualix-core/src/qualix/engine/protocol.py`) unchanged, so the frontend and the CLI share one
-vocabulary.
+Most endpoints that read data return the **documents of the Qualix CLI** without changes
+(`--format json`, protocol v1). Refer to `qualix-core/src/qualix/engine/protocol.py`. Thus, the
+frontend and the CLI use the same words.
 
 ## Authentication and roles
 
-| Role | Can |
+| Role | Permissions |
 |---|---|
-| `viewer` | read everything (graph, runs, logs, config, plugins) |
-| `operator` | + start, cancel, retry runs |
-| `admin` | + validate and change the configuration |
+| `viewer` | Read all the data (graph, runs, logs, configuration, plugins). |
+| `operator` | Also start, cancel, and retry runs. |
+| `admin` | Also validate and change the configuration. |
 
-Auth modes (server setting): `none` (local use; everyone is `admin`), `local` (users file,
-session cookie), `proxy` (an authenticating reverse proxy such as oauth2-proxy sets user and
-groups headers).
+The server has these authentication modes:
 
-- `GET /api/v1/me` → `{"user": "ana", "role": "operator", "auth": "local", "can": {"run": true, "edit": false}}`
-  - 401 `{"detail": "..."}` when not logged in (local mode). The frontend then shows the login page.
-- `POST /api/v1/auth/login` `{"username", "password"}` → 200 `me` document, sets the session cookie; 401 on bad credentials.
+- `none`: For local use. All users are `admin`.
+- `local`: A users file and a session cookie.
+- `proxy`: A proxy that authenticates the users, such as oauth2-proxy, sets the headers for the user
+  and the groups.
+
+These endpoints are for the session:
+
+- `GET /api/v1/me` →
+  `{"user": "ana", "role": "operator", "auth": "local", "can": {"run": true, "edit": false}}`
+  - If there is no login (local mode), the response is 401 `{"detail": "..."}`. Then the frontend
+    shows the login page.
+- `POST /api/v1/auth/login` `{"username", "password"}` → 200 with the `me` document. It sets the
+  session cookie. If the credentials are incorrect, the response is 401.
 - `POST /api/v1/auth/logout` → 204.
 
-**Every non-GET request must send the header `X-Requested-With: qualix`** (CSRF protection);
-otherwise 403. Cookies are `HttpOnly`, `SameSite=Strict`.
+**Each request that is not GET must have the header `X-Requested-With: qualix`** (CSRF protection).
+If it does not, the response is 403. The cookies are `HttpOnly` and `SameSite=Strict`.
 
-Errors: `{"detail": "message"}` with 400/401/403/404/409/422; 422 for config validation errors
-carries `{"detail": "...", "check": <check document>}`.
+An error is `{"detail": "message"}` with 400, 401, 403, 404, 409, or 422. For an error in the
+configuration, 422 contains `{"detail": "...", "check": <check document>}`.
 
 ## Project
 
@@ -40,7 +49,8 @@ carries `{"detail": "...", "check": <check document>}`.
  "limits": {"max_concurrent_runs": 2}}
 ```
 
-`GET /api/v1/graph?profile=ci` (profile repeatable) → the CLI graph document:
+`GET /api/v1/graph?profile=ci` → the graph document of the CLI. You can use `profile` more than one
+time.
 ```json
 {"protocol_version": 1, "kind": "graph", "project": "acme", "config": "...",
  "config_files": [...], "archive_dir": "...", "jobs": 4, "profiles": [],
@@ -51,8 +61,8 @@ carries `{"detail": "...", "check": <check document>}`.
  "edges": [{"from": "net:build", "to": "net:test", "kind": "needs"},
            {"from": "net:test", "to": "net:lint", "kind": "after"}]}
 ```
-Task document (secret values in `commands`, `spec` and `metadata` are masked unless the user is
-`admin`):
+This is a task document. The server hides the secrets in `commands`, `spec`, and `metadata`, unless
+the user is `admin`:
 ```json
 {"id": "net:test", "name": "test", "component": "net", "description": null,
  "enabled": true, "tags": ["test"], "commands": ["ctest --test-dir build ..."],
@@ -63,23 +73,24 @@ Task document (secret values in `commands`, `spec` and `metadata` are masked unl
  "sources": {"run": "template:cmake-lib", "timeout": "defaults"},
  "spec": { ...resolved task fields as in the configuration... }}
 ```
-`edges[].from` must finish before `edges[].to`. `needs`: must succeed (failure blocks `to`).
-`after`: ordering only.
+The task in `edges[].from` must be complete before the task in `edges[].to` starts. With `needs`,
+the first task must be successful. If it fails, `to` is blocked. `after` controls only the sequence.
 
-`GET /api/v1/tasks/{task_id}` (task id URL-encoded, it contains `:`) →
-`{"task": <task document>, "history": [<task state>, ...]}` (newest first, up to 50).
+`GET /api/v1/tasks/{task_id}` → `{"task": <task document>, "history": [<task state>, ...]}`. The
+task ID contains `:`, and you must use URL encoding. The history starts with the newest state and
+has a maximum of 50 states.
 
-`GET /api/v1/check` → CLI check document:
+`GET /api/v1/check` → the check document of the CLI:
 ```json
 {"protocol_version": 1, "kind": "check", "valid": false,
  "errors": [{"location": "net:test", "field": "wrod", "message": "parse 'junit': wrod: unknown key (typo?)"}],
  "warnings": [{"location": null, "message": "..."}],
  "summary": {"components": 3, "tasks": 9, "sinks": 1}, "config_files": [...]}
 ```
-(`kind` is `"error"` when the configuration cannot even be loaded; `location` is then a dotted
-configuration path or null.)
+If Qualix cannot load the configuration, `kind` is `"error"`. Then `location` is a path in the
+configuration, with dots between the names, or null.
 
-`GET /api/v1/plugins` → CLI plugins document:
+`GET /api/v1/plugins` → the plugins document of the CLI:
 ```json
 {"plugins": [{"name": "junit", "version": "0.4.0", "api_version": 1}],
  "parsers": [{"name": "junit", "kind": "parser", "title": "JUnit / xUnit tests",
@@ -91,59 +102,77 @@ configuration path or null.)
  "report_types": [{"name": "unit_test", "description": "..."}],
  "templates": {}, "load_errors": []}
 ```
-Option schemas are JSON Schema 2020-12 with UI hints: `x-ui-group`, `x-ui-order`,
-`x-ui-advanced` (bool), `x-ui-widget` (`textarea`, `code`, `keyvalue`, `tags`),
-`x-ui-options-from` (`tasks`, `components`, `sinks`, `parsers`, `workspace-files`),
-`x-ui-placeholder`; `format` (`path`, `glob`, `duration`, `uri`, `regex`, `password`);
-`writeOnly: true` for secrets (never display a value; suggest `${env:NAME}`).
+The option schemas are JSON Schema 2020-12 with these UI hints:
 
-`GET /api/v1/schema` → JSON Schema of the whole configuration file (for the YAML editor).
+| Hint | Values |
+|---|---|
+| `x-ui-group`, `x-ui-order`, `x-ui-placeholder` | The group, the position, and the example text. |
+| `x-ui-advanced` | A bool. |
+| `x-ui-widget` | `textarea`, `code`, `keyvalue`, `tags` |
+| `x-ui-options-from` | `tasks`, `components`, `sinks`, `parsers`, `workspace-files` |
+| `format` | `path`, `glob`, `duration`, `uri`, `regex`, `password` |
+| `writeOnly: true` | The option is a secret. Do not show its value. Recommend `${env:NAME}`. |
+
+`GET /api/v1/schema` → the JSON Schema of the full configuration file, for the YAML editor.
 
 ## Session and runs
 
-Task state (used by `session` and run details):
+This is a task state. `session` and the run details use it:
 ```json
 {"task": "net:test", "status": "success", "ok": true, "run_id": "20261123-101500-ab12cd",
  "started": "...", "finished": "...", "duration_sec": 3.2, "exit_code": 0,
  "message": "", "records": 12, "events": 1, "gate_failures": [], "cached": false,
  "reused_from": null, "log": "/work/.qualix/logs/<run>/net__test.log"}
 ```
-`status`: `queued` | `running` | `success` | `failed` | `error` | `blocked` | `skipped` |
-`cancelled`. A task is **green** when `status == "success"` and `ok`; **red** when `failed`,
-`error` or (`success` and not `ok`, i.e. gate failure); **orange** when `blocked`; **yellow**
-when `running`; **grey** when `queued`, `skipped`, `cancelled` or never run. Show
-`reused_from`/`cached` with a distinct marker (↺).
+The `status` is `queued` | `running` | `success` | `failed` | `error` | `blocked` | `skipped` |
+`cancelled`. The frontend uses these colors:
 
-`GET /api/v1/session` → latest state of every task across all runs (web and CLI):
+| Color | Condition |
+|---|---|
+| **green** | `status == "success"` and `ok` |
+| **red** | `failed`, `error`, or `success` without `ok` (a failed gate) |
+| **orange** | `blocked` |
+| **yellow** | `running` |
+| **gray** | `queued`, `skipped`, `cancelled`, or no run |
+
+Show `reused_from` and `cached` with a different mark (↺).
+
+`GET /api/v1/session` → the last state of each task in all the runs (web and CLI):
 `{"tasks": {"net:test": <task state>, ...}, "active_runs": ["<run_id>", ...]}`
 
-`GET /api/v1/runs?limit=50` → newest first:
+`GET /api/v1/runs?limit=50` → the runs. The newest run is first:
 ```json
 [{"run_id": "20261123-101500-ab12cd", "status": "running", "source": "web",
   "user": "ana", "created": "...", "started": "...", "finished": null,
   "request": <run request>, "selection": ["net:build", "net:test"],
   "counts": {"success": 1}, "exit_code": null}]
 ```
-`status`: `queued` | `running` | `success` | `failed` | `error` | `cancelled`.
-Run ids are `YYYYMMDD-HHMMSS-xxxxxx` in UTC (CLI and server alike), so they sort by start time.
-`source`: `web` (started here) or `cli` (found in the run manifests, e.g. a terminal run).
+The `status` is `queued` | `running` | `success` | `failed` | `error` | `cancelled`. The format of a
+run ID is `YYYYMMDD-HHMMSS-xxxxxx` in UTC, for the CLI and the server. Thus, you can sort the runs
+by their start time. The `source` is `web` for a run from this server. It is `cli` for a run from
+the run manifests, such as a run in a terminal.
 
-`POST /api/v1/runs` (operator) — run request:
+`POST /api/v1/runs` (operator) starts a run. This is the run request:
 ```json
 {"selectors": ["net:test"], "mode": "deps", "reuse": true, "parse_only": false,
  "tags": [], "profiles": [], "jobs": null, "fail_fast": false, "no_sinks": false,
  "sinks": null}
 ```
-- `mode`: `deps` (selected tasks and their needs), `only` (selected tasks only), `downstream`
-  (selected tasks, everything depending on them, and their needs).
-- `reuse`: `true` (skip dependencies unchanged since an earlier success), `false`, or a run id.
-- `parse_only`: re-read reports without running commands.
-- Empty `selectors` = everything.
-→ 202 `<run summary>` (status `queued`); 429 when the queue is full.
+- `mode` selects the tasks:
+  - `deps`: The selected tasks and the tasks in their `needs`.
+  - `only`: Only the selected tasks.
+  - `downstream`: The selected tasks, all the tasks that depend on them, and the tasks in their
+    `needs`.
+- `reuse` is `true`, `false`, or a run ID. With `true`, Qualix does not run dependencies that were
+  successful before and did not change.
+- `parse_only` reads the reports again and does not run commands.
+- If `selectors` is empty, Qualix runs all the tasks.
 
-`POST /api/v1/runs/plan` (viewer) — same body → `{"kind": "plan", "tasks": [{"id", "component",
-"name", "needs", "after", "explicit", "reuse"}]}` (what would run, in order; `reuse: true` = may
-be skipped as reused).
+→ 202 `<run summary>` (status `queued`). If the queue is full, the response is 429.
+
+`POST /api/v1/runs/plan` (viewer), with the same body →
+`{"kind": "plan", "tasks": [{"id", "component", "name", "needs", "after", "explicit", "reuse"}]}`.
+It shows the tasks in their sequence. `reuse: true` shows that Qualix can use an earlier result.
 
 `GET /api/v1/runs/{run_id}` →
 ```json
@@ -153,68 +182,85 @@ be skipped as reused).
  "messages": [{"time": "...", "level": "warning", "text": "...", "task": null}]}
 ```
 
-`POST /api/v1/runs/{run_id}/cancel` (operator) → 202. Queued runs are removed; running ones get
-SIGTERM (their commands are killed; status becomes `cancelled`).
+`POST /api/v1/runs/{run_id}/cancel` (operator) → 202. The server removes a run from the queue. If
+the run started, the server sends SIGTERM. This stops the commands, and the status becomes
+`cancelled`.
 
-`POST /api/v1/runs/{run_id}/retry` (operator) → 202 new run summary: the failed, errored and
-blocked tasks of that run, `mode: deps`, `reuse: <that run id>`.
+`POST /api/v1/runs/{run_id}/retry` (operator) → 202 with a new run summary. The new run contains the
+tasks of the initial run that failed, had an error, or were blocked. It uses `mode: deps` and
+`reuse: <that run id>`.
 
 ### Live updates (Server-Sent Events)
 
-`GET /api/v1/runs/{run_id}/events` → `text/event-stream`. Each SSE event: `id` = sequence
-number, `event` = protocol message `type`, `data` = the protocol message JSON (exactly the lines
-of `qualix run --format jsonl`, plus `{"type": "run_queued"}` first). Resumable with the
-`Last-Event-ID` header (or `?after=<id>`). The stream ends after `run_finished`. For finished runs
-the whole history is replayed, then the stream ends.
+`GET /api/v1/runs/{run_id}/events` → `text/event-stream`. Each SSE event has these fields:
 
-`GET /api/v1/events` → global stream, events:
-- `run` — `data`: run summary (on queue/start/finish/cancel)
-- `task` — `data`: `{"run_id", ...task state}` (on task start/finish, from any web run)
-- `config` — `data`: `{"etag", "file"}` when the configuration changed
-- keep-alive comments every 15 s.
+- `id`: the sequence number
+- `event`: the `type` of the protocol message
+- `data`: the JSON of the protocol message. It is the same line as in `qualix run --format jsonl`.
+  The first message is `{"type": "run_queued"}`.
+
+To continue after a disconnection, use the header `Last-Event-ID` or `?after=<id>`. The stream ends
+after `run_finished`. If the run is complete, the server sends all its history, and then the stream
+ends.
+
+`GET /api/v1/events` → the global stream, with these events:
+
+- `run`: `data` is the run summary (when a run enters the queue, starts, completes, or stops).
+- `task`: `data` is `{"run_id", ...task state}` (when a task of a web run starts or completes).
+- `config`: `data` is `{"etag", "file"}` when the configuration changed.
+- Each 15 s, a comment keeps the connection open.
 
 ### Logs
 
 `GET /api/v1/runs/{run_id}/tasks/{task_id}/log?offset=0&limit=65536` →
 `{"text": "...", "offset": 0, "next_offset": 1234, "size": 1234, "complete": false}`.
-`complete` is true once the task finished and everything was read. Secrets (values of the
-project's `.env` and of environment variables whose name contains TOKEN, PASSWORD, SECRET, KEY)
-are replaced by `••••••`. Text may contain ANSI colour codes. 404 if the task has no log (not run,
-reused, parse only).
 
-`GET /api/v1/runs/{run_id}/tasks/{task_id}/log/stream` → SSE, `event: log`, `data`:
-`{"text": "...", "offset": n}` chunks while the task runs; `event: end` at the end.
+`complete` is true after the task completes and you read all the log. The server replaces secrets
+with `••••••`. The secrets are the values from the `.env` file of the project. They are also the
+environment variables whose name contains TOKEN, PASSWORD, SECRET, or KEY. The text can contain ANSI
+color codes. If the task has no log, the response is 404. This occurs if the task did not run, or if
+Qualix used an earlier result or only parsed the reports.
 
-## Configuration (admin to change)
+`GET /api/v1/runs/{run_id}/tasks/{task_id}/log/stream` → SSE. While the task runs, the stream sends
+`event: log` with the `data` `{"text": "...", "offset": n}`. At the end, it sends `event: end`.
 
-`GET /api/v1/config?file=<path>` (default: main file; must be one of `config_files`) →
-`{"file": "/work/qualix.yaml", "format": "yaml", "content": "...", "etag": "\"sha256...\"",
-  "files": ["/work/qualix.yaml", ...], "writable": true}`
+## Configuration (only an admin can change it)
 
-`POST /api/v1/config/validate` (admin: it loads the plugins the content names) `{"file": optional, "content": "..."}` → check document (nothing
-saved; includes are resolved relative to the real file).
+`GET /api/v1/config?file=<path>` →
+`{"file": "/work/qualix.yaml", "format": "yaml", "content": "...", "etag": "\"sha256...\"", "files": ["/work/qualix.yaml", ...], "writable": true}`.
+The default is the primary file. The file must be one of `config_files`.
 
-`PUT /api/v1/config` `{"file": optional, "content": "...", "etag": "<from GET>",
-"message": "optional commit message"}` → `{"etag": "...", "check": <check document>}`.
-409 if `etag` does not match (someone else changed the file); 422 with `check` if the result is
-invalid (nothing written). Written atomically; comments are preserved (it is your text).
+`POST /api/v1/config/validate` `{"file": optional, "content": "..."}` → the check document. Only an
+admin can use it, because it loads the plugins in the content. The server does not save the content.
+The paths of the includes are relative to the initial file.
 
-`PATCH /api/v1/config/node` `{"file": optional, "path": ["components", "net", "tasks", "test",
-"parse"], "value": {...} | null, "etag": "..."}` → same as PUT plus `"content"`. Sets (or with
-`null`, deletes) one node of the YAML/TOML/JSON document, keeping comments and formatting of the
-rest. Used by the generated forms.
+`PUT /api/v1/config`
+`{"file": optional, "content": "...", "etag": "<from GET>", "message": "optional commit message"}` →
+`{"etag": "...", "check": <check document>}`. The server writes the file in one operation and keeps
+the comments, because it saves your text. It does not write the file in these conditions:
+
+- 409: The `etag` is different, because a different person changed the file.
+- 422, with `check`: The result is not correct.
+
+`PATCH /api/v1/config/node`
+`{"file": optional, "path": ["components", "net", "tasks", "test", "parse"], "value": {...} | null, "etag": "..."}`
+→ the same as PUT, and also `"content"`. It sets one node of the YAML, TOML, or JSON document. With
+`null`, it deletes the node. It keeps the comments and the format of the other nodes. The generated
+forms use this endpoint.
 
 ## Workspace files
 
-`GET /api/v1/files?path=libs/net` → `{"path": "libs/net", "entries": [{"name": "build", "type":
-"dir"}, {"name": "CMakeLists.txt", "type": "file", "size": 1234}]}`. Paths are relative to the
-configuration directory; nothing outside it is served (403).
+`GET /api/v1/files?path=libs/net` →
+`{"path": "libs/net", "entries": [{"name": "build", "type": "dir"}, {"name": "CMakeLists.txt", "type": "file", "size": 1234}]}`.
+The paths are relative to the configuration directory. For a path that is not in this directory, the
+response is 403.
 
 ## Operations
 
-`GET /healthz` → `{"status": "ok"}` (process up). `GET /readyz` → 200 when the configuration
-loads and `qualix` runs, else 503 with `{"status": "..."}` (no login needed, so the reason is
-only in the server log and `/api/v1/check`).
-`GET /metrics` → Prometheus text: `qualix_web_runs_total{status}`, `qualix_web_runs_active`,
-`qualix_web_runs_queued`, `qualix_web_task_duration_seconds` (summary),
-`qualix_web_http_requests_total{method,status}`.
+- `GET /healthz` → `{"status": "ok"}`. The process operates.
+- `GET /readyz` → 200 if the configuration loads and `qualix` runs. If not, the response is 503 with
+  `{"status": "..."}`. A login is not necessary. Thus, the cause is only in the log of the server
+  and in `/api/v1/check`.
+- `GET /metrics` → text in the Prometheus format: `qualix_web_runs_total{status}`,
+  `qualix_web_runs_active`, `qualix_web_runs_queued`, `qualix_web_task_duration_seconds` (summary),
+  and `qualix_web_http_requests_total{method,status}`.

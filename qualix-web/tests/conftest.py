@@ -52,7 +52,7 @@ def project(tmp_path, monkeypatch):
     return path
 
 
-def make_client(project, auth="none", **overrides):
+def make_client(project, auth="none", peer="testclient", **overrides):
     settings = Settings(
         config=project,
         auth=auth,
@@ -60,7 +60,8 @@ def make_client(project, auth="none", **overrides):
         qualix_command=f"{sys.executable} -m qualix_cli",
         **overrides,
     )
-    return TestClient(create_app(settings), base_url="http://localhost"), settings
+    app = create_app(settings)
+    return TestClient(app, base_url="http://localhost", client=(peer, 50000)), settings
 
 
 @pytest.fixture

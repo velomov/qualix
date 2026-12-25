@@ -46,8 +46,9 @@ def serve(args: argparse.Namespace) -> None:
         create_app(settings),
         host=settings.host,
         port=settings.port,
-        proxy_headers=settings.auth == "proxy",
-        forwarded_allow_ips=",".join(settings.trusted),
+        # The authenticator needs the address of the proxy itself: uvicorn would replace it with
+        # the one in X-Forwarded-For (see Authenticator.client_address)
+        proxy_headers=False,
         log_level="info",
     )
 

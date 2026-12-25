@@ -12,8 +12,8 @@ qualix init && qualix check && qualix run
 ```
 
 This distribution contains only the command line (module `qualix_cli`). It is built on
-[`qualix-core`](https://github.com/OrdisoEnterprise/qualix/tree/main/qualix-core), the library
+[`qualix-core`](https://github.com/velomov/qualix/tree/main/qualix-core), the library
 that plugins and other front ends use.
 
-Documentation: <https://github.com/OrdisoEnterprise/qualix> (README, `docs/CONFIGURATION.md`,
+Documentation: <https://github.com/velomov/qualix> (README, `docs/CONFIGURATION.md`,
 `docs/QUICKSTART.md`).

@@ -3,11 +3,11 @@
   "displayName": "Qualix",
   "description": "Run Qualix quality tasks, follow them live and see their findings in the code.",
   "version": "0.3.0",
-  "publisher": "ordiso",
+  "publisher": "velomov",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/OrdisoEnterprise/qualix",
+    "url": "https://github.com/velomov/qualix",
     "directory": "qualix-vscode"
   },
   "engines": {

@@ -14,14 +14,15 @@
 [![Types: mypy](https://img.shields.io/badge/types-mypy-blue)](mypy.ini)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-Qualix runs the quality tasks of a software project (builds, tests, coverage, static analysis,
-complexity, anything with a command), reads the reports those tools leave behind, and publishes
-the results: a history file or database, BI views, dashboards, quality gates and notifications.
+Qualix runs the quality tasks of a software project, such as builds, tests, coverage, static
+analysis, and complexity. It reads the reports that the tools write, and it publishes the results.
+The destinations are a history file or database, BI views, dashboards, quality gates, and
+notifications.
 
-It **orchestrates, it never measures**: every tool runs as an ordinary command, so Qualix works
-with any build system (CMake, Make, Cargo, Gradle, npm, Yocto…), any language and any directory
-layout. Plugins only understand report formats or destinations, and you can write your own in a
-few lines.
+Qualix **controls the tools, but it does not measure the software**. Each tool runs as a usual
+command. Thus, you can use Qualix with all build systems (such as CMake, Make, Cargo, Gradle, npm,
+and Yocto), languages, and directory layouts. A plugin contains only a report format or a
+destination. You can write a plugin in a small number of lines.
 
 ```
 command (any tool) ──► report files ──► parser ──► event ──► gates ──► sinks
@@ -29,7 +30,7 @@ command (any tool) ──► report files ──► parser ──► event ─�
    cppcheck …            cppcheck.xml     cppcheck   …           == 0           Confluence, hooks
 ```
 
-## Quick look
+## Example
 
 ```yaml
 # qualix.yaml
@@ -73,41 +74,46 @@ qualix show net:test         # one task after templates, variables and profiles
 qualix publish               # refresh dashboards from the history
 ```
 
-## Features
+## Functions
 
-- **Any tool, any layout**: tasks are commands (`run` through a shell, or `argv`), with `cwd`,
-  `env`, `timeout`, accepted exit codes, and per-task logs. Only the core starts processes; Ctrl+C
-  stops everything cleanly.
-- **Configuration that scales**: templates with variables, defaults, includes, profiles,
-  `${env:VAR:-default}` and `.env`, YAML/TOML/JSON, strict validation (typos are errors) and a
-  JSON Schema for editor completion. `qualix convert --optimize` factors repetition automatically.
-- **Orchestration**: dependency graph (`needs`, `after`), parallel jobs, selectors and tags,
-  fail-fast, a cache that skips unchanged commands, and locks so two runs never share a build
-  directory.
-- **Shared data model**: tests, coverage, findings, complexity, compiler diagnostics and dependency
-  graphs land in tool-independent tables and views (SQLite, PostgreSQL, MariaDB) for Power BI,
-  Grafana or Tableau; every number of any report type is also in `report_metrics`.
-- **Quality gates**: absolute limits or regressions against the previous run.
-- **Sinks and hooks**: history store, records, run summary, Confluence dashboards (on every run or
-  on demand), shell hooks and Python hooks for notifications.
-- **Plugins**: parsers, report types, sinks and templates, discovered from installed packages or
-  local files.
-- **Web interface (optional)**: [qualix-web](qualix-web/README.md) shows the task graph with live
-  statuses, runs steps one by one (dependencies reused when unchanged), streams logs, and edits the
-  configuration through forms generated from the plugins' schemas. It runs in a container for
-  remote use and only drives the CLI (`--format json`), so the CLI stays the product.
+- **All tools and all layouts**: A task is a command (`run` with a shell, or `argv`). It has `cwd`,
+  `env`, `timeout`, the permitted exit codes, and its own log. Only the core starts processes.
+  Ctrl+C stops all of them correctly.
+- **A configuration for small and large projects**: You can use templates with variables, defaults,
+  includes, profiles, `${env:VAR:-default}`, and `.env`. The format is YAML, TOML, or JSON. Qualix
+  finds incorrect keys, and a JSON Schema gives completion in your editor. The command
+  `qualix convert --optimize` removes repeated text automatically.
+- **Control of the sequence**: Qualix has a dependency graph (`needs`, `after`), parallel tasks,
+  selectors, and tags. It can stop at the first failure. A cache prevents commands without changes.
+  Locks prevent two runs in the same build directory.
+- **Shared data model**: Tests, coverage, findings, complexity, compiler diagnostics, and dependency
+  graphs go into tables and views. These are independent of the tools (SQLite, PostgreSQL, MariaDB).
+  Use them with Power BI, Grafana, or Tableau. The table `report_metrics` also contains all the
+  numbers of all report types.
+- **Quality gates**: A gate is a fixed limit, or a limit for the change from the previous run.
+- **Sinks and hooks**: The sinks are the history store, the records, the summary of the run, and
+  Confluence dashboards. A dashboard can publish after each run or only when you tell it to. For
+  notifications, use shell hooks or Python hooks.
+- **Plugins**: A plugin can add parsers, report types, sinks, and templates. Qualix finds plugins in
+  installed packages and in local files.
+- **Web interface (optional)**: [qualix-web](qualix-web/README.md) shows the task graph, the status,
+  and the logs. It runs one task at a time and does not run dependencies without changes. You can
+  edit the configuration with forms from the schemas of the plugins. For remote use, it runs in a
+  container. It only uses the CLI (`--format json`). Thus, the CLI stays the primary product.
 - **VS Code extension (optional)**: [qualix-vscode](qualix-vscode/README.md) runs tasks from the
-  editor with live statuses, checks the configuration on save (errors on the line to fix),
-  completes it from the schema, and shows findings, compiler diagnostics and failed tests in the
-  code. Like qualix-web, it only drives the CLI.
+  editor and shows their status. When you save the configuration, it shows the errors on the
+  applicable line. It uses the schema for completion. It shows findings, compiler diagnostics, and
+  failed tests in the code. It also only uses the CLI.
 
-Bundled plugins: [junit](qualix-plugins/qualix_junit/README.md) (any xUnit XML),
-[gcov](qualix-plugins/qualix_gcov/README.md) (gcovr JSON),
-[cppcheck](qualix-plugins/qualix_cppcheck/README.md),
-[lizard](qualix-plugins/qualix_lizard/README.md) (complexity),
-[gcc](qualix-plugins/qualix_gcc/README.md) (JSON diagnostics),
-[graphviz](qualix-plugins/qualix_graphviz/README.md) (dependency graphs),
-[confluence](qualix-plugins/qualix_confluence/README.md) (dashboards).
+These plugins are part of Qualix:
+
+- [junit](qualix-plugins/qualix_junit/README.md) (all xUnit XML)
+- [gcov](qualix-plugins/qualix_gcov/README.md) (gcovr JSON)
+- [cppcheck](qualix-plugins/qualix_cppcheck/README.md)
+- [lizard](qualix-plugins/qualix_lizard/README.md) (complexity)
+- [gcc](qualix-plugins/qualix_gcc/README.md) (JSON diagnostics)
+- [graphviz](qualix-plugins/qualix_graphviz/README.md) (dependency graphs)
+- [confluence](qualix-plugins/qualix_confluence/README.md) (dashboards).
 
 ## Install
 
@@ -118,64 +124,67 @@ qualix plugins
 ```
 
 > [!WARNING]
-> Qualix is not on PyPI. The PyPI package named `qualix` is a different project: do not install it.
+> Qualix is not on PyPI. The PyPI package with the name `qualix` is a different project. Do not install it.
 
-Install the packages in one `pip` call, so that they satisfy each other's requirements. Options:
+Install all the packages with one `pip` command, because they depend on each other. These options
+are available:
 
-- PostgreSQL or MariaDB history: add `"./qualix-core[postgresql]"` or `"./qualix-core[mariadb]"`.
-- Web interface: run `make frontend` first (it needs Node.js), then add `./qualix-web`.
-- Development (editable, with test tools): `make install`.
+- For a PostgreSQL or MariaDB history, add `"./qualix-core[postgresql]"` or
+  `"./qualix-core[mariadb]"`.
+- For the web interface, first run `make frontend`, for which you must have Node.js. Then add
+  `./qualix-web`.
+- For development (editable, with test tools), use `make install`.
 
-Python 3.9+. Nothing here depends on a build, test or analysis tool.
+You must have Python 3.9 or later. Qualix does not depend on a build, test, or analysis tool.
 
 ## Packages
 
-This repository holds several Python distributions, released together with the same version:
+This repository contains more than one Python distribution. All of them have the same version:
 
-| Distribution | Folder | Import | What it is |
+| Distribution | Folder | Import | Description |
 |---|---|---|---|
-| **`qualix`** | [qualix-cli/](qualix-cli/) | `qualix_cli` | The `qualix` command. Depends on everything below that it needs. |
-| `qualix-core` | [qualix-core/](qualix-core/) | `qualix` | The library: engine, plugin API (`qualix.api`), report data model, run sessions. No console or tool dependency. |
-| `qualix-junit`, `qualix-gcov`, `qualix-cppcheck`, `qualix-lizard`, `qualix-gcc`, `qualix-graphviz`, `qualix-confluence` | [qualix-plugins/](qualix-plugins/) | `qualix_<name>` | Plugins. They depend on `qualix-core` only. |
-| `qualix-web` | [qualix-web/](qualix-web/) | `qualix_web` | The web interface. It drives the `qualix` command (JSON protocol). |
+| **`qualix`** | [qualix-cli/](qualix-cli/) | `qualix_cli` | The `qualix` command. It depends on the necessary packages below. |
+| `qualix-core` | [qualix-core/](qualix-core/) | `qualix` | The library: the engine, the plugin API (`qualix.api`), the data model for reports, and the run sessions. It does not depend on a console or a tool. |
+| `qualix-junit`, `qualix-gcov`, `qualix-cppcheck`, `qualix-lizard`, `qualix-gcc`, `qualix-graphviz`, `qualix-confluence` | [qualix-plugins/](qualix-plugins/) | `qualix_<name>` | The plugins. They depend only on `qualix-core`. |
+| `qualix-web` | [qualix-web/](qualix-web/) | `qualix_web` | The web interface. It uses the `qualix` command (JSON protocol). |
 
-The VS Code extension, [qualix-vscode/](qualix-vscode/), is a TypeScript package (a `.vsix`, built
-with `make vscode`) that drives the `qualix` command the same way.
+The VS Code extension, [qualix-vscode/](qualix-vscode/), is a TypeScript package (a `.vsix`). To
+build it, use `make vscode`. It uses the `qualix` command in the same way.
 
-Other folders: [docs/](docs/) (documentation), [examples/](examples/), [dev/](dev/compose.yaml)
-(local MariaDB/PostgreSQL for development).
+The other folders are [docs/](docs/) (documentation), [examples/](examples/), and
+[dev/](dev/compose.yaml) (a local MariaDB and PostgreSQL for development).
 
 ## Documentation
 
-Read it as a site at <https://velomov.github.io/qualix/>, or here:
+Read the documentation at <https://velomov.github.io/qualix/>, or here:
 
-| | |
+| Page | Contents |
 |---|---|
-| [Quick start](docs/QUICKSTART.md) | From nothing to a gated run in ten minutes. |
-| [User guide](docs/USER_GUIDE.md) | Examples for CMake, Make, Maven and analyzers; troubleshooting. |
-| [Configuration](docs/CONFIGURATION.md) | Every key: tasks, templates, variables, sinks, gates, hooks, cache, profiles, commands. |
-| [Writing plugins](docs/PLUGIN_API.md) | Parsers, report types, sinks and templates with `qualix.api`. |
-| [Events](docs/EVENTS.md) | The event format shared by parsers, sinks, gates and dashboards. |
-| [Analysis data model](docs/ANALYSIS_DATA_MODEL.md), [build data model](docs/BUILD_DATA_MODEL.md) | SQL tables and views, Power BI guide. |
-| [Architecture](docs/ARCHITECTURE.md) | Layers, contracts, a run step by step. |
-| [Web interface](qualix-web/README.md) | qualix-web: graph, live runs, forms, Docker, users and roles. |
-| [Example](examples/qualix.toml) | CMake, Makefile, Python, Rust and parse-only components in one file. |
-| [Documentation style guide](docs/STYLE_GUIDE.md) | Simplified Technical English (ASD-STE100) rules for the documentation. |
-| [Contributing](CONTRIBUTING.md) | Development setup, tests, conventions, repository layout. |
+| [Quick start](docs/QUICKSTART.md) | How to install Qualix, run tasks, and add quality gates. |
+| [User guide](docs/USER_GUIDE.md) | Examples for CMake, Make, Maven, and analyzers. Solutions to problems. |
+| [Configuration](docs/CONFIGURATION.md) | All the keys: tasks, templates, variables, sinks, gates, hooks, cache, profiles, and commands. |
+| [Writing plugins](docs/PLUGIN_API.md) | Parsers, report types, sinks, and templates with `qualix.api`. |
+| [Events](docs/EVENTS.md) | The format of the events for parsers, sinks, gates, and dashboards. |
+| [Analysis data model](docs/ANALYSIS_DATA_MODEL.md), [build data model](docs/BUILD_DATA_MODEL.md) | The SQL tables and views, and a Power BI guide. |
+| [Architecture](docs/ARCHITECTURE.md) | The layers, their contracts, and the sequence of a run. |
+| [Web interface](qualix-web/README.md) | qualix-web: graph, live runs, forms, Docker, users, and roles. |
+| [Example](examples/qualix.toml) | CMake, Make, Python, Rust, and tasks that only parse, in one file. |
+| [Documentation style guide](docs/STYLE_GUIDE.md) | The rules of Simplified Technical English (ASD-STE100) for the documentation. |
+| [Contributing](CONTRIBUTING.md) | The development setup, the tests, the rules, and the layout of the repository. |
 
-## Coming from Qualix 0.1
+## If you used Qualix 0.1
 
-Configuration files in the previous `repository`/`subprojects`/`actions` JSON format still run:
-they are converted in memory, with a warning. Convert them once:
+Qualix can also run configuration files in the previous JSON format (`repository`, `subprojects`,
+`actions`). It converts them in memory and shows a warning. Convert each file one time:
 
 ```bash
 qualix migrate qualix.json -o qualix.yaml    # optimized: templates, variables, ${out} reports
 qualix check -c qualix.yaml && qualix run -c qualix.yaml --dry-run
 ```
 
-Event `module` names are preserved, so histories and dashboards continue without a break. The
-previous guides are kept in [docs/archive](docs/archive/README.md).
+The `module` names of the events stay the same. Thus, the histories and dashboards continue
+correctly. The previous guides are in [docs/archive](docs/archive/README.md).
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+MIT. Refer to [LICENSE](LICENSE).

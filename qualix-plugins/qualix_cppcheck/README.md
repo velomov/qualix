@@ -1,18 +1,18 @@
 # qualix-cppcheck
 
-Parser `cppcheck`: reads [cppcheck](https://cppcheck.sourceforge.io/) XML v2 reports and
-produces `static_analysis` events. The findings go into the shared, tool-independent
-`report_findings` table, which other analyzers also write to. See
-[docs/ANALYSIS_DATA_MODEL.md](../../docs/ANALYSIS_DATA_MODEL.md).
+The parser `cppcheck` reads the XML v2 reports of [cppcheck](https://cppcheck.sourceforge.io/) and
+makes `static_analysis` events. The findings go into the table `report_findings`, which other
+analyzers also use. Refer to [docs/ANALYSIS_DATA_MODEL.md](../../docs/ANALYSIS_DATA_MODEL.md).
 
-The XML format is used rather than cppcheck's SARIF output, because the XML keeps cppcheck's
-severities (style, performance, portability) and the CWE.
+The parser uses the XML format, not the SARIF output of cppcheck. The XML keeps the severities of
+cppcheck (style, performance, portability) and the CWE.
 
-The plugin is found through its entry point once [installed](../../README.md#install) with Qualix.
+The plugin is [installed](../../README.md#install) with Qualix. Qualix finds it through its entry
+point.
 
-## Producing the report
+## How to make the report
 
-cppcheck runs as the task's command:
+The command of the task runs cppcheck:
 
 ```yaml
 components:
@@ -32,33 +32,35 @@ components:
           exclude_rules: [normalCheckLevelMaxBranches, checkersReport, toomanyconfigs]
 ```
 
-With a CMake compilation database, `cppcheck --project=build/compile_commands.json ...` works the
-same way.
+With a CMake compilation database, you can use `cppcheck --project=build/compile_commands.json ...`
+in the same way.
 
 ## `parse:` options
 
-| Option | Default | Meaning |
+| Option | Default | Description |
 |---|---|---|
 | `with` | | `cppcheck` |
-| `files` | `cppcheck.xml` | Glob or list. Relative paths inside the report resolve against the task's `cwd`. |
-| `required` | `true` | A missing report is an error, not a clean run. |
-| `source_root` | the git work tree | Stored paths are relative to it. |
-| `exclude_rules` | `[]` | cppcheck ids to drop. |
+| `files` | `cppcheck.xml` | A glob or a list. Relative paths in the report start at the `cwd` of the task. |
+| `required` | `true` | A missing report is an error. It does not mean that there are no findings. |
+| `source_root` | the git work tree | The stored paths are relative to this directory. |
+| `exclude_rules` | `[]` | The cppcheck identifiers to ignore. |
 
-Severity mapping: `error → error`, `warning → warning`, and `style`, `performance`, `portability`
-and `information → note`. The original value is kept in `tool_severity` and `category`.
+The parser changes the severities as follows: `error → error`, `warning → warning`, and `style`,
+`performance`, `portability`, and `information → note`. It keeps the initial value in
+`tool_severity` and `category`.
 
-## Tips and troubleshooting
+## Recommendations and troubleshooting
 
-* Pass every header directory with `-I`. Otherwise cppcheck may report `unknownMacro` and skip the
-  rest of that file.
-* Analyze `src/` and let headers be checked through inclusion. Passing C++ headers directly makes
-  cppcheck parse them as C.
-* Write the report under `${out}` (or delete it first), so a failed cppcheck run never re-reads
-  stale results. A missing report fails the task.
-* With `-j N`, also pass `--executor=thread`. The default process executor can finish writing the
-  XML after cppcheck has exited, especially on a loaded machine, and the report is then read
-  truncated.
-* For macros that come from headers outside the analysed tree, use a small `--library=<file>.cfg`
-  with `<define name="..." value="..."/>` rather than `-D`. `-D` makes cppcheck check only that
-  one configuration. `-U<macro>` stops cppcheck from trying a macro it would otherwise set to `1`.
+* Give each header directory with `-I`. If you do not, cppcheck can report `unknownMacro` and ignore
+  the remaining part of that file.
+* Analyze `src/`. Then cppcheck also examines the headers that the files include. If you give C++
+  headers directly, cppcheck reads them as C.
+* Write the report in `${out}`, or delete the old report first. Then Qualix cannot read old results
+  after a failure of cppcheck. If the report is missing, the task fails.
+* With `-j N`, also use `--executor=thread`. The default process executor can continue to write the
+  XML after cppcheck stops. Then Qualix can read an incomplete report. The risk is higher on a
+  computer with a high load.
+* For macros from headers that you do not analyze, use a small `--library=<file>.cfg`. In this file,
+  write `<define name="..." value="..."/>`. Do not use `-D`, because cppcheck then examines only
+  that configuration.
+* If cppcheck sets a macro to `1` and this is incorrect, use `-U<macro>`.

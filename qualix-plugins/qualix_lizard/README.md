@@ -1,32 +1,32 @@
 # qualix-lizard
 
-Measures functions and files with [lizard](https://github.com/terryyin/lizard) (cyclomatic
-complexity, NLOC, tokens, parameters) and loads the results as `complexity` events. The metrics
-go into the shared, tool-independent `report_code_metrics` table. See
-[docs/ANALYSIS_DATA_MODEL.md](../../docs/ANALYSIS_DATA_MODEL.md).
+This plugin measures functions and files with [lizard](https://github.com/terryyin/lizard). It gives
+the cyclomatic complexity, the NLOC, the tokens, and the parameters. The results are `complexity`
+events. The metrics go into the table `report_code_metrics`, which is independent of the tool. Refer
+to [docs/ANALYSIS_DATA_MODEL.md](../../docs/ANALYSIS_DATA_MODEL.md).
 
-It has two parts:
+The plugin has two parts:
 
-* `python -m qualix_lizard` runs lizard as an ordinary command and writes a JSON report;
-* the `lizard` parser reads that report.
+* `python -m qualix_lizard` runs lizard as a usual command and writes a JSON report.
+* The parser `lizard` reads that report.
 
-The plugin is [installed](../../README.md#install) with Qualix from the repository, which also installs
-`lizard`. It is found through its entry point.
+The plugin is [installed](../../README.md#install) with Qualix from the repository. This also
+installs `lizard`. Qualix finds the plugin through its entry point.
 
-## Producing the report
+## How to make the report
 
 ```sh
 python -m qualix_lizard [PATHS...] [-x PATTERN]... [-l LANGUAGE]... [-o REPORT]
 ```
 
-| Argument | Default | Meaning |
+| Argument | Default | Description |
 |---|---|---|
-| `PATHS` | `.` | Sources to analyze (missing paths exit with code 2). |
-| `-x`, `--exclude` | | fnmatch pattern on full paths, repeatable (`'*/tests/*'`). |
-| `-l`, `--language` | all | lizard language name, repeatable (`cpp`). |
-| `-o`, `--output` | `lizard-metrics.json` | Report file. |
+| `PATHS` | `.` | The sources to analyze. If a path is missing, the exit code is 2. |
+| `-x`, `--exclude` | | An fnmatch pattern for full paths, such as `'*/tests/*'`. You can use it more than one time. |
+| `-l`, `--language` | all | The lizard name of a language, such as `cpp`. You can use it more than one time. |
+| `-o`, `--output` | `lizard-metrics.json` | The report file. |
 
-`${python}` is the interpreter running Qualix:
+`${python}` is the Python interpreter that runs Qualix:
 
 ```yaml
 components:
@@ -43,21 +43,21 @@ components:
 
 ## `parse:` options
 
-| Option | Default | Meaning |
+| Option | Default | Description |
 |---|---|---|
 | `with` | | `lizard` |
-| `files` | `lizard-metrics.json` | Glob or list, relative to the task's `cwd`. |
-| `required` | `true` | When `false`, no matching file is not an error. |
-| `source_root` | the git work tree | Stored paths are relative to it. |
-| `thresholds` | `{cyclomatic_complexity: 15}` | Functions above any limit are flagged `over_threshold`. Metrics: `cyclomatic_complexity`, `nloc`, `token_count`, `parameter_count`. |
+| `files` | `lizard-metrics.json` | A glob or a list, relative to the `cwd` of the task. |
+| `required` | `true` | If this is `false`, it is not an error when no file matches. |
+| `source_root` | the git work tree | The stored paths are relative to this directory. |
+| `thresholds` | `{cyclomatic_complexity: 15}` | If a function is above one of the limits, Qualix sets `over_threshold`. The metrics are `cyclomatic_complexity`, `nloc`, `token_count`, and `parameter_count`. |
 
-lizard does not compute nesting depth or cognitive complexity in its default mode, so those
-columns stay NULL instead of holding misleading zeros.
+In its default mode, lizard does not calculate the nesting depth or the cognitive complexity. Thus,
+these columns stay NULL. A zero is not correct in this condition.
 
 ## Troubleshooting
 
-* **"Paths not found"** (exit code 2): paths are relative to the task's `cwd` (the component path
-  by default).
-* **No lizard module**: use `pip install lizard`.
-* **The parser rejects the file**: it only reads reports written by `python -m qualix_lizard`,
-  not lizard's own XML/CSV output.
+* **"Paths not found"** (exit code 2): The paths are relative to the `cwd` of the task. The default
+  is the component path.
+* **There is no lizard module**: Use the command `pip install lizard`.
+* **The parser does not accept the file**: It reads only the reports of `python -m qualix_lizard`.
+  It does not read the XML or CSV output of lizard.

@@ -1,19 +1,23 @@
 # Writing plugins
 
-A plugin is a Python module with a `setup(app)` function. It imports only `qualix.api`. It can
-add:
+A plugin is a Python module with a `setup(app)` function. It imports only `qualix.api`. It can add
+these items:
 
-| Kind | Job | Called |
+| Item | Function | When Qualix calls it |
 |---|---|---|
-| `Parser` | report files → records | after the task's command, for each `parse` entry |
-| `ReportType` | records → event summary (`event["data"]`) | once per parsed report |
-| `Sink` | events → somewhere (database, dashboard, chat, S3...) | `write` per event, `close` at the end of the run |
-| template | reusable tasks (`app.add_template`) | when a component has `use = "<name>"` |
+| `Parser` | Changes report files into records. | After the command of the task, for each `parse` entry. |
+| `ReportType` | Changes records into the summary of the event (`event["data"]`). | One time for each parsed report. |
+| `Sink` | Sends events to a destination, such as a database, a dashboard, a chat, or S3. | `write` for each event, and `close` at the end of the run. |
+| Template | Supplies tasks that you can use again (`app.add_template`). | When a component has `use = "<name>"`. |
 
-Plugins **never run commands**: the core runs every task's `run` and owns timeouts, logs,
-environment and parallelism. Plugins **never open the history store**: sinks receive the
-events. Because of this, a parser can be tested with a report file alone, and the same parser
-works whatever produced the report.
+Two rules apply to all plugins:
+
+- **A plugin does not run commands.** The core runs the `run` command of each task. The core also
+  controls the time limits, the logs, the environment, and the parallel tasks.
+- **A plugin does not open the history store.** The sinks receive the events.
+
+Thus, you can test a parser with only a report file. The parser operates in the same way for all
+sources of the report.
 
 ## A parser in 20 lines
 
@@ -74,23 +78,37 @@ components:
         parse: {with: eslint, files: "${out}/eslint.json"}
 ```
 
-`ctx` (`qualix.api.Context`) gives the parser `project`, `component`, `task`, `cwd`, `out`,
-`metadata`, `git`, `patterns` (the `files` globs, resolved) and `resolve(path)`. `files` holds the existing files matched by `parse.files`
-(or `default_files`). When nothing matches, the core reports an error unless the parser sets
-`files_required = False` or the task sets `required = false`.
+`ctx` (`qualix.api.Context`) gives these items to the parser: `project`, `component`, `task`, `cwd`,
+`out`, `metadata`, `git`, `patterns`, and `resolve(path)`. `patterns` contains the resolved globs of
+`files`.
 
-Records are dictionaries. The helpers in `qualix.api.records` (findings, code metrics, compiler
-diagnostics, dependency graphs) produce records that land in the shared, tool-independent tables
-([ANALYSIS_DATA_MODEL.md](ANALYSIS_DATA_MODEL.md), [BUILD_DATA_MODEL.md](BUILD_DATA_MODEL.md)). Test parsers produce `{suite, test, classname, status,
-time}` records for the `unit_test` report type. Coverage parsers produce per-file
-`lines_*`/`branches_*`/`functions_*` counts for `coverage`.
+The argument `files` contains the files that match `parse.files` or `default_files`. If no file
+matches, the core reports an error. To prevent this, set `files_required = False` in the parser or
+`required = false` in the task.
 
-## Shorter: derive from a shared-model parser
+Records are dictionaries. The helpers in `qualix.api.records` make records for findings, code
+metrics, compiler diagnostics, and dependency graphs. These records go into the shared tables, which
+are independent of the tools. Refer to the [analysis data model](ANALYSIS_DATA_MODEL.md) and the
+[build data model](BUILD_DATA_MODEL.md).
 
-For findings, metrics, compiler diagnostics and dependency graphs, derive from `FindingsParser`,
-`MetricsParser`, `BuildDiagnosticsParser` or `DependencyGraphParser` and only read one file.
-Their options (`source_root`, `exclude_rules`, `thresholds`, `path_map`), path normalization,
-fingerprints and deduplication come for free; extend their `Options` for your own settings:
+- A test parser makes `{suite, test, classname, status, time}` records for the `unit_test` report
+  type.
+- A coverage parser makes `lines_*`, `branches_*`, and `functions_*` counts for each file, for
+  `coverage`.
+
+## A shorter parser with a base class
+
+For findings, metrics, compiler diagnostics, and dependency graphs, use a base class. The base
+classes are `FindingsParser`, `MetricsParser`, `BuildDiagnosticsParser`, and
+`DependencyGraphParser`. Then your code reads only one file. The base class supplies these
+functions:
+
+- the options `source_root`, `exclude_rules`, `thresholds`, and `path_map`
+- normalized paths
+- fingerprints
+- the removal of duplicate records.
+
+For your own settings, extend the `Options` of the base class:
 
 ```python
 from pydantic import Field
@@ -124,10 +142,11 @@ class RustcParser(BuildDiagnosticsParser):
         return records
 ```
 
-The bundled plugins are examples: `qualix_cppcheck` (findings), `qualix_lizard` (metrics, plus a
-`python -m qualix_lizard` command producing its report), `qualix_gcc`, `qualix_graphviz`.
+The standard plugins are examples. `qualix_cppcheck` reads findings. `qualix_lizard` reads metrics,
+and its command `python -m qualix_lizard` writes the report. Other examples are `qualix_gcc` and
+`qualix_graphviz`.
 
-## A new kind of report
+## A new type of report
 
 ```python
 from qualix.api import ReportType
@@ -147,13 +166,14 @@ def setup(app):
     app.add_report_type(PerformanceReport)
 ```
 
-Report types without a summarizer still work: their events carry `{"raw_count": N}`.
+A report type can have no `summarize` method. Then its events contain `{"raw_count": N}`.
 
-Every number of an event reaches the database's generic `report_metrics` table: by default each
-numeric value of `data` by its dotted path; override `metrics(data)` to choose
-(`[{"name": "slowest_ms", "value": 812, "subject": "parse_large"}]`). Gates read `data` the
-same way (`metric: slowest_ms`), so a new report type gets history, BI access and gates without
-changes to Qualix.
+The numbers of each event go into the `report_metrics` table of the database. By default, the table
+gets each number in `data`, with its path. To select the numbers, write the method `metrics(data)`.
+An example of its result is `[{"name": "slowest_ms", "value": 812, "subject": "parse_large"}]`.
+
+Gates read `data` in the same way (`metric: slowest_ms`). Thus, a new report type has a history, BI
+access, and gates, and it is not necessary to change Qualix.
 
 ## A sink
 
@@ -185,19 +205,26 @@ use = "slack"
 webhook = "${env:SLACK_WEBHOOK}"
 ```
 
-Calls are serialized by the core, so a sink doesn't need locks:
+The core calls the methods of a sink one after the other. Thus, a sink does not use locks:
 
-| Method | Called |
+| Method | When the core calls it |
 |---|---|
-| `task_started(task_id)` / `task_finished(outcome)` | around every task (notifications) |
-| `write(event, records)` | for every event the sink receives |
-| `close(outcomes)` | at the end of a run that produced events (`when: run`), or on `qualix publish` |
+| `task_started(task_id)`, `task_finished(outcome)` | Before and after each task. Use them for notifications. |
+| `write(event, records)` | For each event that the sink receives. |
+| `close(outcomes)` | At the end of a run that made events (`when: run`), or for the command `qualix publish`. |
 
-`self.ctx` (`RunContext`) gives `project`, `config_dir`, `archive_dir`, `run_id`, `profiles`,
-`stores` (targets of the configured `store` sinks, so a dashboard can read the history),
-`publish_only` (true for `qualix publish`) and `log(message)`, shown to the user as progress.
-A sink can connect in `__init__`: sinks are created before any task runs, so a wrong setting
-stops the run early. Hook errors only warn; `write`/`close` errors fail the task or the run.
+`self.ctx` (`RunContext`) gives these items to the sink:
+
+| Item | Description |
+|---|---|
+| `project`, `config_dir`, `archive_dir`, `run_id`, `profiles` | Data about the run. |
+| `stores` | The targets of the `store` sinks in the configuration. With them, a dashboard can read the history. |
+| `publish_only` | `True` for the command `qualix publish`. |
+| `log(message)` | Shows a progress message to the user. |
+
+A sink can connect to its destination in `__init__`. The core makes the sinks before it starts the
+tasks. Thus, an incorrect setting stops the run immediately. If a task method has an error, Qualix
+only shows a warning. If `write` or `close` has an error, the task or the run fails.
 
 ## Templates
 
@@ -219,21 +246,26 @@ def setup(app):
 
 ## Distribution
 
-Declare an entry point and installing the package is enough. `qualix plugins` lists it:
+Add an entry point to your package. Then Qualix finds the plugin after you install the package. To
+see the plugin, use the command `qualix plugins`:
 
 ```toml
 [project.entry-points."qualix.plugins"]
 eslint = "qualix_eslint:setup"
 ```
 
-`setup` may return `{"api_version": N}`. Qualix refuses plugins that need a newer API than the
-one it provides (`qualix.api.API_VERSION`).
+`setup` can return `{"api_version": N}`. Qualix does not load a plugin that uses a newer API than
+`qualix.api.API_VERSION`.
 
-## Presentation (forms, catalogs, graphical front ends)
+## Presentation in forms and catalogs
 
-Front ends such as [qualix-web](../qualix-web/README.md) generate forms from your `Options` JSON Schema,
-so describe options well (`description`, defaults, `Literal` for choices, `SecretStr` for
-secrets) and add hints with `qualix.api.ui()`:
+Front ends such as [qualix-web](../qualix-web/README.md) make forms from the JSON Schema of your
+`Options`. To get good forms:
+
+1. Write a `description` and a default for each option.
+2. Use `Literal` for a list of values.
+3. Use `SecretStr` for a secret.
+4. Add hints with `qualix.api.ui()`.
 
 ```python
 from typing import Optional
@@ -263,14 +295,22 @@ class MyParser(Parser):
     Options = MyOptions
 ```
 
-`ui()` hints: `group`, `order`, `advanced`, `widget` (`textarea`, `code`, `keyvalue`, `tags`),
-`options_from` (`tasks`, `components`, `sinks`, `parsers`, `workspace-files`), `placeholder`,
-plus standard JSON Schema `format` (`path`, `glob`, `duration`, `uri`, `regex`). Sinks take the
-same class attributes. `qualix plugins --format json` shows what front ends receive.
+The hints of `ui()` are:
 
-## Testing a plugin
+| Hint | Values |
+|---|---|
+| `group`, `order`, `advanced`, `placeholder` | The position and the presentation of the option. |
+| `widget` | `textarea`, `code`, `keyvalue`, `tags` |
+| `options_from` | `tasks`, `components`, `sinks`, `parsers`, `workspace-files` |
+| `format` (from JSON Schema) | `path`, `glob`, `duration`, `uri`, `regex` |
 
-Parsers are plain classes: call `MyParser().parse([Path("sample.xml")], MyParser.Options(),
-ctx)` with a `qualix.api.Context` in a unit test. For an end-to-end test, write a configuration
-listing the plugin file and run it like the bundled tests do (`tests/conftest.py`, fixture
-`workspace`).
+A sink has the same class attributes. To see the data that the front ends receive, use the command
+`qualix plugins --format json`.
+
+## How to test a plugin
+
+A parser is a usual Python class. In a unit test, call
+`MyParser().parse([Path("sample.xml")], MyParser.Options(), ctx)` with a `qualix.api.Context`.
+
+For a full test, write a configuration with the plugin file in its `plugins` list. Then run it in
+the same way as the tests of Qualix. Refer to the fixture `workspace` in `tests/conftest.py`.

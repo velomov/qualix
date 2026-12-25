@@ -1,18 +1,20 @@
 # qualix-gcc
 
-Parser `gcc`: loads GCC diagnostics (`-fdiagnostics-format=json`, GCC 9+) as `build_diagnostics`
-events. They go into the shared, compiler-independent `report_build_diagnostics` table. See
-[docs/BUILD_DATA_MODEL.md](../../docs/BUILD_DATA_MODEL.md).
+The parser `gcc` reads the diagnostics of GCC (`-fdiagnostics-format=json`, GCC 9 or later) and
+makes `build_diagnostics` events. They go into the table `report_build_diagnostics`, which is the
+same for all compilers. Refer to [docs/BUILD_DATA_MODEL.md](../../docs/BUILD_DATA_MODEL.md).
 
-The input is one JSON file per compiled translation unit. The plugin is found through its entry
-point once installed.
+The input is one JSON file for each translation unit. After you install the plugin, Qualix finds it
+through its entry point.
 
-## Producing the report
+## How to make the report
 
-GCC before version 15 cannot write text and JSON in one run. Use a compiler launcher that
-compiles normally and, for translation units with diagnostics, writes `<object>.diag.json` next to
-the object (the vsat-access CMake helper `cmake/scripts/gcc_diag_launcher.sh` does this). No file
-therefore means a clean build.
+Before version 15, GCC cannot write text and JSON at the same time. Thus, use a compiler launcher.
+The launcher compiles the file in the usual way. If the translation unit has diagnostics, the
+launcher also writes `<object>.diag.json` in the directory of the object.
+
+The CMake script `cmake/scripts/gcc_diag_launcher.sh` of vsat-access is an example. Thus, no file
+means a clean build.
 
 ```yaml
 components:
@@ -35,27 +37,34 @@ components:
 
 ## `parse:` options
 
-| Option | Default | Meaning |
+| Option | Default | Description |
 |---|---|---|
 | `with` | | `gcc` |
-| `files` | `**/*.diag.json` | Glob or list, relative to the task's `cwd`. |
-| `target_pattern` | `CMakeFiles/([^/]+)\.dir/` | Regex on each file's path. Group 1 is the build target. The default matches CMake build trees; empty means no target. |
-| `path_map` | `{}` | `{old_prefix: new_prefix}`, like GCC's `-ffile-prefix-map`; the longest prefix wins. Use it to map a copy of the sources (e.g. a Yocto WORKDIR) back onto the repository. |
-| `source_root` | the git work tree | Stored paths are relative to it. |
-| `exclude_rules` | `[]` | Warning options to drop (`-Wunused-parameter`). |
-| `tool_version` | | GCC's JSON does not include the version. |
+| `files` | `**/*.diag.json` | A glob or a list, relative to the `cwd` of the task. |
+| `target_pattern` | `CMakeFiles/([^/]+)\.dir/` | A regular expression for the path of each file. Group 1 is the build target. The default is for CMake build trees. If it is empty, there is no target. |
+| `path_map` | `{}` | `{old_prefix: new_prefix}`, equivalent to `-ffile-prefix-map` of GCC. The longest prefix has priority. Use it to change the paths of a copy of the sources (such as a Yocto WORKDIR) to the paths of the repository. |
+| `source_root` | the git work tree | The stored paths are relative to this directory. |
+| `exclude_rules` | `[]` | The warning options to ignore (`-Wunused-parameter`). |
+| `tool_version` | | The version of GCC. The JSON of GCC does not contain it. |
 
-No matching file is a clean build (an event with zero diagnostics), but a directory that does
-not exist is an error: the build did not run.
+If no file matches, the build is clean, and the event has zero diagnostics. But if the directory
+does not exist, there is an error, because the build did not run.
 
-Severity: anything containing `error` (incl. `fatal error`) and ICEs map to `error`, warnings
-(incl. `pedantic warning`) to `warning`, the rest to `note`. `children` notes are not stored.
+The parser changes the severities as follows:
+
+| GCC | Qualix |
+|---|---|
+| All that contain `error` (such as `fatal error`), and internal compiler errors (ICE) | `error` |
+| Warnings (such as `pedantic warning`) | `warning` |
+| All others | `note` |
+
+The parser does not store the `children` notes.
 
 ## Troubleshooting
 
-* **"Build directory not found"**: the fixed part of `files` (before the first glob) does not
-  exist; check the task's `cwd` and that the build ran.
-* **Zero diagnostics although the log shows warnings**: the compiler did not write JSON
-  (missing launcher or `-fdiagnostics-format=json`).
-* **Paths outside the repository**: add a `path_map` entry for the build's copy of the sources.
-* **No `build_target`**: adjust `target_pattern` for non-CMake trees.
+* **"Build directory not found"**: The first part of `files`, before the glob, does not exist.
+  Examine the `cwd` of the task, and make sure that the build ran.
+* **There are zero diagnostics, but the log shows warnings**: The compiler did not write JSON. Make
+  sure that you use the launcher or `-fdiagnostics-format=json`.
+* **Paths are not in the repository**: Add a `path_map` entry for the copy of the sources.
+* **There is no `build_target`**: If you do not use CMake, change `target_pattern`.

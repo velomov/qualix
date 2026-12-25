@@ -1,55 +1,58 @@
 # Qualix for Visual Studio Code
 
-Runs the tasks of a [Qualix](../README.md) project from the editor, follows them live, and shows
-their results where they matter: configuration errors on the line to fix, static-analysis
-findings, compiler diagnostics and failed tests in the code.
+This extension runs the tasks of a [Qualix](../README.md) project from the editor and shows their
+status immediately. It shows the errors of the configuration on the applicable line. It shows the
+findings of static analysis, the compiler diagnostics, and the failed tests in the code.
 
-Like [qualix-web](../qualix-web/README.md), the extension only drives the `qualix` command and
-reads its JSON output (the CLI protocol, version 1). It imports nothing from the engine, so it
-works with any build system and any plugin your `qualix` has. Every action is a command you can
-also type:
+The extension only uses the `qualix` command and reads its JSON output (the CLI protocol, version
+1), in the same way as [qualix-web](../qualix-web/README.md). It does not import the engine. Thus,
+you can use it with all build systems and with all the plugins of your `qualix` installation. For
+each action, there is a command that you can also type:
 
 | In VS Code | Command |
 |---|---|
-| Tasks view | `qualix graph --format json`, run manifests in `<archive_dir>/runs/` |
-| Run (needs added, unchanged dependencies reused) | `qualix run TASK --reuse` |
+| Tasks view | `qualix graph --format json`, and the run manifests in `<archive_dir>/runs/` |
+| Run (with the tasks in `needs`, but not the dependencies without changes) | `qualix run TASK --reuse` |
 | Run Only This | `qualix run TASK --no-deps` |
 | Run With Downstream Tasks | `qualix run TASK --downstream --reuse` |
 | Parse Reports Only | `qualix parse TASK` |
 | Show Plan | `qualix run TASK --dry-run` |
 | Retry Failed Tasks | `qualix run FAILED... --reuse` |
-| Cancel Run | SIGTERM to the run (commands are killed, locks released) |
+| Cancel Run | SIGTERM to the run (this stops the commands and releases the locks) |
 | Show Resolved Task | `qualix show TASK --provenance` |
-| Problems panel (configuration) | `qualix check --format json`, on every save |
+| Problems panel (configuration) | `qualix check --format json`, each time you save |
 | Completion and validation | `qualix schema` |
-| Problems panel (code) | the JSON history of a `store` sink |
+| Problems panel (code) | The JSON history of a `store` sink |
 
-## Features
+## Functions
 
-- **Tasks view** (Qualix icon in the activity bar): components and their tasks with the status of
-  their latest run, including runs started in a terminal or by qualix-web. Hover a task for its
-  commands, needs, last message and failed gates; right-click for the run actions.
-- **Live runs**: statuses change as tasks start and finish, the progress is in the status bar,
-  and the **Qualix** output channel prints each task's result. **Show Log** opens a task's log
-  file, which VS Code reloads while the task writes it.
-- **Configuration check**: when a configuration file (or one it includes) is saved,
-  `qualix check` runs and its errors appear on the key they are about, also when the task comes
-  from a template (`templates.<name>.tasks.<task>`). YAML, JSON and TOML are supported.
-- **Completion and validation** of `qualix.yaml` and `qualix.json` from the JSON Schema of the
-  installed `qualix`, so plugins' options are included. YAML needs the
-  [Red Hat YAML](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml)
-  extension. A `# yaml-language-server: $schema=...` line in the file takes precedence.
-- **Findings in the code**: after each run, the findings (`static_analysis`), compiler
-  diagnostics (`build_diagnostics`) and failed tests with a `file`/`line` (`unit_test`) of the
-  latest run of each task are shown in the editor and the Problems panel.
+- **Tasks view** (the Qualix icon in the activity bar): It shows the components, their tasks, and
+  the status of the last run. This includes runs from a terminal or from qualix-web. Put the pointer
+  on a task to see its commands, its `needs`, its last message, and its failed gates. Right-click
+  the task to see the run actions.
+- **Live runs**: The status of a task changes when it starts and when it completes. The status bar
+  shows the progress. The output channel **Qualix** shows the result of each task. **Show Log**
+  opens the log file of a task. VS Code loads the file again while the task writes it.
+- **Configuration check**: When you save a configuration file or an included file, the extension
+  runs `qualix check`. It shows each error on the applicable key, also if the task comes from a
+  template (`templates.<name>.tasks.<task>`). It supports YAML, JSON, and TOML.
+- **Completion and validation**: The extension uses the JSON Schema of the installed `qualix` for
+  `qualix.yaml` and `qualix.json`. Thus, it includes the options of the plugins. For YAML, install
+  the [Red Hat YAML](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml)
+  extension. If the file has a line `# yaml-language-server: $schema=...`, this line has priority.
+- **Findings in the code**: After each run, the extension shows the results of the last run of each
+  task in the editor and in the Problems panel. It shows the findings (`static_analysis`) and the
+  compiler diagnostics (`build_diagnostics`). It also shows the failed tests that have a `file` and
+  `line` (`unit_test`).
 
 ## Requirements
 
-- `qualix` 0.3 or later ([installed from the repository](https://github.com/velomov/qualix#install)), on the `PATH` or set in
-  `qualix.command`.
-- A configuration file in the workspace: `qualix.toml`, `qualix.yaml`, `qualix.yml` or
-  `qualix.json` (or create one with **Qualix: Create Configuration**).
-- For findings in the code: a `store` sink writing a JSON file, by default
+- `qualix` 0.3 or later ([installed from the
+  repository](https://github.com/velomov/qualix#install)). It must be on the `PATH` or in the
+  setting `qualix.command`.
+- A configuration file in the workspace: `qualix.toml`, `qualix.yaml`, `qualix.yml`, or
+  `qualix.json`. To make one, use **Qualix: Create Configuration**.
+- For findings in the code, a `store` sink that writes a JSON file. The default file is
   `<archive_dir>/history.json`:
 
   ```yaml
@@ -57,24 +60,30 @@ also type:
     history: {use: store, target: .qualix/history.json}
   ```
 
-  With a database store, set `qualix.findings.historyFile` to a JSON store as well, or add a
-  second `store` sink. Paths in findings are relative to the git work tree of each task (or its
-  parser's `source_root`); the extension looks for the file there, in the task's directory, the
-  configuration's directory and the workspace folders.
+If your store is a database, add a second `store` sink with a JSON file. Then set
+`qualix.findings.historyFile` to this file.
+
+The paths in the findings are relative to the git work tree of each task, or to the `source_root` of
+its parser. The extension looks for the file in these directories:
+
+1. the git work tree or the `source_root`
+2. the directory of the task
+3. the directory of the configuration
+4. the folders of the workspace.
 
 ## Settings
 
-| Setting | Default | |
+| Setting | Default | Description |
 |---|---|---|
-| `qualix.command` | `["qualix"]` | The command and its leading arguments, e.g. `["/opt/venv/bin/qualix"]` or `["python3", "-m", "qualix_cli"]`. |
-| `qualix.configFile` | | Configuration file. Empty: the shallowest one in the workspace (or the one chosen with **Select Configuration File**). |
-| `qualix.profiles` | `[]` | Profiles applied to every command (`-p`). |
-| `qualix.jobs` | `0` | `-j`; 0 uses the configuration's `jobs`. |
-| `qualix.reuse` | `true` | Add `--reuse` when running a task with its dependencies. |
-| `qualix.check.onSave` | `true` | Run `qualix check` when a configuration file is saved. |
-| `qualix.findings.enabled` | `true` | Show findings in the code. |
-| `qualix.findings.historyFile` | | JSON history to read; relative to the configuration file. Empty: `<archive_dir>/history.json`. |
-| `qualix.findings.minimumSeverity` | `note` | `error`, `warning` or `note`. |
+| `qualix.command` | `["qualix"]` | The command and its first arguments, such as `["/opt/venv/bin/qualix"]` or `["python3", "-m", "qualix_cli"]`. |
+| `qualix.configFile` | | The configuration file. If it is empty, the extension uses the file at the highest level of the workspace. As an alternative, use **Select Configuration File**. |
+| `qualix.profiles` | `[]` | The profiles for all the commands (`-p`). |
+| `qualix.jobs` | `0` | The value of `-j`. With 0, Qualix uses the `jobs` of the configuration. |
+| `qualix.reuse` | `true` | Adds `--reuse` when you run a task with its dependencies. |
+| `qualix.check.onSave` | `true` | Runs `qualix check` when you save a configuration file. |
+| `qualix.findings.enabled` | `true` | Shows the findings in the code. |
+| `qualix.findings.historyFile` | | The JSON history to read, relative to the configuration file. If it is empty, `<archive_dir>/history.json`. |
+| `qualix.findings.minimumSeverity` | `note` | `error`, `warning`, or `note`. |
 
 ## Development
 
@@ -87,13 +96,29 @@ npm run package      # qualix-vscode-<version>.vsix
 code --install-extension qualix-vscode-*.vsix
 ```
 
-To try it, open this folder in VS Code and press F5 (**Run Extension**), then open
-`qualix-web/demo` in the new window.
+To do a test of the extension:
 
-`src/` is split so that the logic is tested without VS Code: `protocol.ts` (CLI protocol types),
-`jsonl.ts`, `status.ts` (task states from run manifests), `locate.ts` (configuration locations to
-file ranges) and `findings.ts` (findings from a history) import nothing from `vscode` and have
-unit tests in `test/` (`node --test`). The other modules are the VS Code side: `cli.ts` starts
-`qualix`, `project.ts` holds the configuration, graph and states, `runner.ts` follows a run,
-`tree.ts`, `checks.ts`, `findingsProvider.ts` and `schema.ts` show them, and `extension.ts` wires
-the commands.
+1. Open this folder in VS Code.
+2. Push F5 (**Run Extension**).
+3. In the new window, open `qualix-web/demo`.
+
+The structure of `src/` lets you test the logic without VS Code. These modules do not import
+`vscode`, and they have unit tests in `test/` (`node --test`):
+
+| Module | Function |
+|---|---|
+| `protocol.ts` | The types of the CLI protocol. |
+| `jsonl.ts` | The JSON lines. |
+| `status.ts` | The task states from the run manifests. |
+| `locate.ts` | Changes a location in the configuration into a range in the file. |
+| `findings.ts` | The findings from a history. |
+
+The other modules are for VS Code:
+
+| Module | Function |
+|---|---|
+| `cli.ts` | Starts `qualix`. |
+| `project.ts` | Keeps the configuration, the graph, and the states. |
+| `runner.ts` | Follows a run. |
+| `tree.ts`, `checks.ts`, `findingsProvider.ts`, `schema.ts` | Show the data. |
+| `extension.ts` | Connects the commands. |

@@ -1,8 +1,8 @@
 # Events
 
-An **event** is what Qualix produces for every parsed report: the contract between parsers,
-sinks, history stores, gates and dashboards. Its JSON Schema is printed by
-`qualix schema --events` (source: `qualix-core/src/qualix/reports/events.py`).
+Qualix makes an **event** for each report that it parses. The event is the contract between the
+parsers, the sinks, the history stores, the gates, and the dashboards. To get its JSON Schema, use
+the command `qualix schema --events`. The source is `qualix-core/src/qualix/reports/events.py`.
 
 ```json
 {
@@ -19,24 +19,24 @@ sinks, history stores, gates and dashboards. Its JSON Schema is printed by
 }
 ```
 
-| Field | Meaning |
+| Field | Description |
 |---|---|
-| `event_id` | UUID. Storing the same event twice is a no-op; a different event with the same id is an error. |
-| `timestamp` | UTC, ISO 8601, trailing `Z`. |
-| `project` | The configuration's `project`. |
-| `component` | `metadata.component`, else the task's component, else `unknown`. |
-| `module` | `metadata.module`, else the task name. Dashboards follow a module's history. |
-| `report_type` | The parser's (or `parse.report_type`): `unit_test`, `coverage`, `static_analysis`, `complexity`, `build_diagnostics`, `dependencies`, `blocked`, or a plugin's type. |
-| `tool` | The producer (`junit`, `cppcheck`, the analyzer named in the data…). |
-| `data` | The summary built by the report type (below). |
-| `task`, `run_id` | The task and the run (1.1). |
-| `git` | Branch, commit, `dirty` of the task's `source_dir` (default `cwd`), recorded before the command. |
-| `raw_reports` | Exact copies of the parsed files, under `<archive_dir>/raw-reports/`, content-addressed. |
-| `metrics` | Optional numbers for the `report_metrics` table (1.1); absent: every number of `data`. |
+| `event_id` | A UUID. If you store the same event again, there is no effect. A different event with the same ID is an error. |
+| `timestamp` | The time in UTC, in ISO 8601 format, with `Z` at the end. |
+| `project` | The `project` of the configuration. |
+| `component` | `metadata.component`. If it is not set, the component of the task. If there is no component, `unknown`. |
+| `module` | `metadata.module`. If it is not set, the name of the task. Dashboards show the history of a module. |
+| `report_type` | The type of the parser or of `parse.report_type`: `unit_test`, `coverage`, `static_analysis`, `complexity`, `build_diagnostics`, `dependencies`, `blocked`, or the type of a plugin. |
+| `tool` | The tool that made the data, such as `junit`, `cppcheck`, or the analyzer that the data gives. |
+| `data` | The summary from the report type. Refer to the subsequent section. |
+| `task`, `run_id` | The task and the run (version 1.1). |
+| `git` | The branch, the commit, and `dirty` of the `source_dir` of the task (default `cwd`). Qualix records them before the command. |
+| `raw_reports` | Accurate copies of the report files, in `<archive_dir>/raw-reports/`. The name of a copy comes from its contents. |
+| `metrics` | Optional numbers for the `report_metrics` table (version 1.1). Without this field, the table gets all the numbers in `data`. |
 
-## `data` per report type
+## The `data` of each report type
 
-| `report_type` | `data` (main keys) | Gate metrics, e.g. |
+| `report_type` | Primary keys of `data` | Examples of gate metrics |
 |---|---|---|
 | `unit_test` | `tests{total,passed,failed,skipped,error}`, `duration_sec`, `suites[]` with `testcases[]` | `tests.failed`, `tests.total`, `duration_sec` |
 | `coverage` | `summary{line_percent,branch_percent,function_percent}`, `counts{…}`, `files[]`, `functions[]` | `summary.line_percent` |
@@ -44,31 +44,34 @@ sinks, history stores, gates and dashboards. Its JSON Schema is printed by
 | `complexity` | `summary{files,functions,nloc_total,ccn_total,ccn_avg,ccn_max,functions_over_threshold}`, `thresholds`, `files[]`, `functions[]` | `summary.functions_over_threshold` |
 | `build_diagnostics` | `diagnostics_summary{total,error,warning,note}`, `by_rule`, `by_build_target`, `files_with_diagnostics`, `diagnostics[]` | `diagnostics_summary.warning` |
 | `dependencies` | `dependency_summary{nodes,edges,by_kind,by_scope,max_fan_in,max_fan_out}`, `nodes[]`, `edges[]` | `dependency_summary.max_fan_in` |
-| `blocked` | `blocked_report_type`, `blocked_by[]`: the reporting task could not run | |
-| plugin types | whatever the plugin's `ReportType.summarize` returns (`{"raw_count": N}` without one) | any numeric path |
+| `blocked` | `blocked_report_type`, `blocked_by[]`. The task that makes the report could not run. | |
+| Types from plugins | The result of `ReportType.summarize` in the plugin. Without this method, `{"raw_count": N}`. | The path of each number |
 
-Details: [ANALYSIS_DATA_MODEL.md](ANALYSIS_DATA_MODEL.md),
-[BUILD_DATA_MODEL.md](BUILD_DATA_MODEL.md).
+For more data, refer to the [analysis data model](ANALYSIS_DATA_MODEL.md) and the
+[build data model](BUILD_DATA_MODEL.md).
 
-## Where events go
+## Destinations of the events
 
-Every sink receives every event (or the ones of tasks listing it in `sinks`):
+Each sink receives all the events. If a task has a `sinks` list, only these sinks receive its
+events.
 
-- `store` with a JSON file: `{"schema_version": "2.0", "project": …, "reports": [events]}`, written
-  atomically. The `2.0` is the file format version, independent of the event version.
-- `store` with a database URL: `report_events` (one row per event, the exact event in `payload`)
-  and the detail tables and views for BI tools (`report_test_cases`, `report_findings`,
-  `report_code_metrics`, `report_coverage`, `report_build_diagnostics`,
-  `report_dependency_*`, and `report_metrics` for every type).
-- `records`: the full parsed records, one JSON line per event.
-- `confluence`: unit tests and coverage pages; other report types are skipped.
+- `store` with a JSON file writes `{"schema_version": "2.0", "project": …, "reports": [events]}`. It
+  replaces the file in one operation. The version `2.0` is the version of the file format. It is not
+  the version of the events.
+- `store` with a database URL writes one row for each event in `report_events`. The column `payload`
+  contains the full event. It also writes the tables and views for BI tools: `report_test_cases`,
+  `report_findings`, `report_code_metrics`, `report_coverage`, `report_build_diagnostics`,
+  `report_dependency_*`, and `report_metrics` for all types.
+- `records` writes all the parsed records, with one JSON line for each event.
+- `confluence` publishes pages for unit tests and coverage. It ignores the other report types.
 
 ## Versions
 
 | `schema_version` | Changes |
 |---|---|
-| 1.0 | Envelope, `data`, optional `git` and `raw_reports`. |
-| 1.1 | Adds `task`, `run_id` and optional `metrics`. |
+| 1.0 | The base fields, `data`, and the optional fields `git` and `raw_reports`. |
+| 1.1 | Adds `task`, `run_id`, and the optional field `metrics`. |
 
-Readers accept every version; new fields are only added, never renamed. `qualix import-reports`
-copies a JSON history into a database whatever the versions it contains.
+Programs that read events accept all versions. A new version can add fields, but it does not change
+the names of fields. The command `qualix import-reports` copies a JSON history into a database. It
+accepts all the versions in the history.

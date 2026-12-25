@@ -1,12 +1,14 @@
 # qualix-confluence
 
-Sink `confluence`: publishes a test and coverage dashboard to Confluence. It writes one managed
-summary page under a configured parent, with a child history page for every reported or
-explicitly configured component. It reads the history that the run's `store` sink writes; it
-never modifies that history, and it does not inject arbitrary HTML or scripts.
+The sink `confluence` publishes a dashboard for tests and coverage to Confluence. It writes one
+summary page below a parent page that you select. It also writes a history page for each component
+that has reports or that is in your configuration.
 
-The plugin is [installed](../../README.md#install) with Qualix from the repository, which also installs
-matplotlib for the charts. It is found through its entry point.
+The plugin reads the history from the `store` sink of the run. It does not change this history. It
+does not add HTML or scripts from other sources to the pages.
+
+The plugin is [installed](../../README.md#install) with Qualix from the repository. This also
+installs matplotlib for the charts. Qualix finds the plugin through its entry point.
 
 ## Configuration
 
@@ -26,7 +28,7 @@ sinks:
     components: [controller, link]
 ```
 
-The same in TOML:
+The same configuration in TOML:
 
 ```toml
 [sinks.dashboard]
@@ -37,42 +39,48 @@ space_key = "QA"
 parent_page_id = "123456"
 ```
 
-| Option | Default | Meaning |
+| Option | Default | Description |
 |---|---|---|
-| `server_url` | required | HTTPS Confluence base URL, including `/wiki`, without credentials, query or fragment. |
-| `space_key` | required | Space of the pages. |
-| `parent_page_id` | required | Numeric id of the parent page. |
-| `page_title` | `Qualix test dashboard` | Title of the summary page (component pages derive from it). |
-| `project` | the config's `project` | Project whose events are published. |
-| `report_store_url` / `report_file` | the run's `store` sinks | Where the history is read: the first SQL store (URL with `://`), else the first JSON store. Set one of them to read another history. |
-| `raw_reports_directory` | `archive_dir` | Base directory of the raw report snapshots. |
-| `components` | `[]` | Components shown even with no reports (as NOT RUN). |
-| `user_env` / `token_env` | `CONFLUENCE_USER` / `CONFLUENCE_API_TOKEN` | Environment variables holding the credentials. |
-| `ca_bundle` | | Trusted corporate CA bundle. |
-| `timeout` | `60` | Seconds per HTTP request. |
-| `preview` | `false` | Render locally, no network access and no credentials. |
-| `full_width` | `true` | Full-width pages (published and draft views). |
-| `upload_raw_reports` | `true` | Attach the archived raw reports in a collapsed section. |
-| `output_directory` | `confluence-report` | Rendered pages and `publication.json`, relative to the config file. |
-| `when` | `run` | `run`: publish at the end of every run that produced events. `manual`: only with `qualix publish`. |
-| `enabled` | `true` | |
+| `server_url` | required | The HTTPS address of Confluence, with `/wiki`. Do not include credentials, a query, or a fragment. |
+| `space_key` | required | The space of the pages. |
+| `parent_page_id` | required | The number of the parent page. |
+| `page_title` | `Qualix test dashboard` | The title of the summary page. The titles of the component pages start with it. |
+| `project` | the `project` of the configuration | The project whose events the plugin publishes. |
+| `report_store_url` / `report_file` | the `store` sinks of the run | The source of the history. The default is the first SQL store (a URL with `://`). If there is no SQL store, it is the first JSON store. To read a different history, set one of these options. |
+| `raw_reports_directory` | `archive_dir` | The base directory of the copies of the reports. |
+| `components` | `[]` | The components that the dashboard always shows. Without reports, their status is NOT RUN. |
+| `user_env` / `token_env` | `CONFLUENCE_USER` / `CONFLUENCE_API_TOKEN` | The environment variables that contain the credentials. |
+| `ca_bundle` | | The CA bundle of your company. |
+| `timeout` | `60` | The time limit for each HTTP request, in seconds. |
+| `preview` | `false` | If this is `true`, the plugin only makes local files. It does not use the network or credentials. |
+| `full_width` | `true` | The pages use the full width (published view and draft view). |
+| `upload_raw_reports` | `true` | The plugin attaches the copies of the reports in a collapsed section. |
+| `output_directory` | `confluence-report` | The directory for the local pages and `publication.json`, relative to the configuration file. |
+| `when` | `run` | With `run`, the plugin publishes at the end of each run that made events. With `manual`, it publishes only with `qualix publish`. |
+| `enabled` | `true` | If this is `false`, Qualix does not use the sink. |
 
 ### Credentials
 
-Set `CONFLUENCE_USER` and `CONFLUENCE_API_TOKEN` in the environment, or put them in the `.env`
-file next to the configuration (`env_file`, loaded without overriding variables that are already
-set; never commit it). Never put credentials in the configuration file.
+Set `CONFLUENCE_USER` and `CONFLUENCE_API_TOKEN` in the environment. As an alternative, write them
+in the `.env` file in the directory of the configuration (`env_file`). Qualix does not replace
+variables that have a value.
 
-Publishing uses HTTPS Basic authentication, like Sphinx Confluence Builder with an unscoped Cloud
-API token. Scoped tokens requiring Atlassian's API gateway are not supported. TLS verification is
-always enabled. API redirects fail explicitly rather than forwarding credentials. Attachment
-downloads may follow HTTPS redirects to signed media URLs; credentials are removed before
-following any download redirect.
+**CAUTION: Do not write credentials in the configuration file, and do not commit the `.env` file. If
+you do, other persons can use your Confluence account.**
 
-Sinks are opened before any task starts, so invalid options fail immediately rather than after a
-long build. Missing credentials are reported when publishing starts.
+The plugin uses HTTPS Basic authentication, in the same way as Sphinx Confluence Builder. Use a
+Cloud API token without scopes. The plugin does not support tokens with scopes, because they must
+use the API gateway of Atlassian.
 
-## Publishing
+The plugin always verifies TLS. If the API sends a redirect, the plugin stops with an error and does
+not send the credentials. A download of an attachment can follow an HTTPS redirect to a signed media
+URL. The plugin removes the credentials before it follows this redirect.
+
+Qualix opens the sinks before it starts the tasks. Thus, you see an incorrect option immediately,
+and not after a long build. If credentials are missing, you see the error when the plugin starts to
+publish.
+
+## How to publish
 
 ```sh
 qualix run                       # publishes at the end (when: run) if the run produced events
@@ -81,95 +89,151 @@ qualix publish                   # every sink with a publisher, including 'when:
 qualix run --no-sinks            # local experiments, nothing published
 ```
 
-Progress is printed while publishing: the number of component pages rendered, then
+The plugin shows its progress. First, it shows the number of component pages. Then it shows
 `dashboard page published` and `page i/n published: <component>`.
 
-Set `preview: true` (for example in a profile) to write the Storage Format XML and charts to
-`output_directory` without contacting Confluence or requiring credentials. `qualix run --dry-run`
-only shows the plan; it does not render a preview. A successful publication also writes
-`publication.json` with verified page URLs, versions and attachments.
+To examine the pages before you publish them, set `preview: true`, for example in a profile. The
+plugin writes the Storage Format XML and the charts to `output_directory`. It does not connect to
+Confluence, and credentials are not necessary. The command `qualix run --dry-run` shows only the
+plan. It does not make a preview.
 
-## Raw report attachments
+After a successful publication, the plugin also writes `publication.json`. This file contains the
+verified URLs of the pages, their versions, and the attachments.
 
-Qualix archives the bytes of every parsed report in `<archive_dir>/raw-reports/`
-(content-addressed; identical content shares one snapshot). Events carry `raw_reports` entries
-with `path` (relative to `archive_dir`), the original `name` and `sha256`. Keep this directory
-with the history when moving or archiving it; later builds may overwrite the original reports
-without affecting the snapshots.
+## Report attachments
 
-By default, component history pages include a collapsed **Raw reports** section with downloads
-grouped by module, report type and execution timestamp (UTC). The summary dashboard is
-unchanged; full XML/JSON contents are never embedded in the page.
+Qualix keeps a copy of each parsed report in `<archive_dir>/raw-reports/`. The name of a copy comes
+from its contents. Thus, equal reports use the same copy. The events contain `raw_reports` entries
+with `path` (relative to `archive_dir`), the initial `name`, and `sha256`.
 
-The publisher validates every referenced snapshot before contacting Confluence. It uploads
-attachments to the corresponding component page using timestamped, module-specific,
-content-hashed filenames. Existing attachments are reused instead of creating duplicate versions;
-each attachment is downloaded and SHA-256 verified before publication succeeds. Upload,
-permission, missing-file and checksum errors fail explicitly. The Confluence account needs
-attachment creation and download permission as well as page editing permission. Like page
-updates, uploads are not transactional; retry after resolving errors.
+If you move or archive the history, also move this directory. A subsequent build can replace the
+initial reports, but it does not change the copies.
 
-Events without snapshot metadata remain valid and do not gain invented links. Old overwritten
-reports cannot be reconstructed. All archived executions are retained.
+By default, the history page of a component has a collapsed section with the name **Raw reports**.
+The downloads are in groups for each module, report type, and time (UTC). The summary page does not
+change. The plugin does not write the full XML or JSON in the page.
 
-Set `upload_raw_reports: false` to disable uploads and the collapsed section. Raw reports can
-include captured stdout, file paths and other diagnostic information: review them before
-publishing and apply appropriate page permissions. Preview mode validates snapshots and renders
-the same links locally, but uploads nothing.
+The plugin does these steps:
 
-## Status and history rules
+1. It validates all the copies before it connects to Confluence.
+2. It uploads the attachments to the page of the component. The file names contain the time, the
+   module, and a hash of the contents.
+3. If an attachment is already there, it uses this attachment and does not make a duplicate version.
+4. It downloads each attachment and verifies its SHA-256.
 
-- PASSED: nonzero test count and all tests passed.
-- FAILED: any test failure or error.
-- PARTIAL: some passed, some skipped, no failures or errors.
-- NOT RUN: no test reports, zero tests, or all tests skipped.
-- Coverage is independent of test status; no threshold is imposed.
-- Numeric test values are green only when every test passed, otherwise red. Missing/zero-total
-  test data is grey. Coverage values use gcovr's default scale: red below 75%, yellow from 75% to
-  below 90%, green at 90% and above; missing coverage is grey. The same scale applies to line,
-  branch and function coverage in both summary and history tables. These colors do not change
-  overall status or trend arrows.
-- Counts reflect the producer's granularity: CTest XML counts executables, not the individual
-  Catch2 scenarios inside each executable.
-- History columns are UTC dates. For each module and metric, the latest event that day wins;
-  module counts are summed and coverage is weighted by covered / total lines, branches or
-  functions, never an average of percentages.
-- The summary groups Passed / Total, Failures + Errors and Skipped inside **Test Results**, and
-  Line, Branch and Function percentages inside **Coverage Results**.
-- Summary metrics independently use their latest available UTC date. Modules from older dates
-  are not mixed into a newer day's metric. A single **Report execution date (UTC)** column shows
-  the latest test or coverage execution as `YYYY-MM-DD`, or "No data".
-- History does not carry missing metrics forward. A zero coverage denominator means "No data",
-  not 0%. All dates are retained.
-- Arrows compare adjacent dates' percentages (or overall status rank): ↑ improving, ↓ degrading,
-  → unchanged at two-decimal display precision. A baseline or missing data has no arrow; NOT RUN
-  does not rank as a passing run.
-- `blocked` events (a task whose `needs` did not succeed) are shown for the report type that
-  could not be produced.
-- Report timestamps must be timezone-aware. Malformed counts, mismatched projects, unsupported
-  report types, and conflicting duplicate IDs fail before publication. Identical duplicate IDs
-  are deduplicated.
+If an upload, a permission, a file, or a checksum is incorrect, the plugin stops with an error. The
+Confluence account must have permission to edit pages, and to add and download attachments. The
+uploads are not one transaction. If there is an error, correct it and publish again.
+
+Events without data about copies are correct, but they have no links. Qualix cannot make a copy of
+an old report that a build replaced. The plugin keeps all the runs that are in the archive.
+
+**CAUTION: Reports can contain the output of programs, file paths, and other data. Examine them
+before you publish them, and set the correct permissions for the pages. If you do not, other persons
+can see this data.**
+
+To disable the uploads and the collapsed section, set `upload_raw_reports: false`. In preview mode,
+the plugin validates the copies and makes the same links, but it does not upload files.
+
+## Rules for the status and the history
+
+### Status
+
+| Status | Condition |
+|---|---|
+| PASSED | There are tests, and all the tests passed. |
+| FAILED | There is a test failure or an error. |
+| PARTIAL | Some tests passed and some were skipped. There are no failures or errors. |
+| NOT RUN | There are no test reports, there are zero tests, or all the tests were skipped. |
+
+The coverage does not change the test status, and it has no threshold.
+
+A `blocked` event shows that a task in `needs` was not successful. The dashboard shows it for the
+report type that is missing.
+
+### Colors
+
+- The number of tests is green only if all the tests passed. If not, it is red. If there is no test
+  data or the total is zero, it is gray.
+- The coverage colors use the default scale of gcovr. Below 75%, the color is red. From 75% to below
+  90%, it is yellow. At 90% and above, it is green. If there is no coverage, it is gray.
+- The scale is the same for line, branch, and function coverage, in the summary and in the history.
+- The colors do not change the status or the trend arrows.
+
+### Counts and dates
+
+- The counts agree with the report of the test tool. For example, the XML of CTest counts test
+  programs. It does not count the Catch2 scenarios in each program.
+- The columns of the history are UTC dates. For each module and metric, the plugin uses the last
+  event of the day.
+- The plugin adds the counts of the modules. It calculates the coverage from the covered and total
+  lines, branches, or functions. It does not calculate the average of the percentages.
+- The history does not use a metric from an earlier day when a metric is missing. If the total for
+  the coverage is zero, the page shows "No data", not 0%. The history shows all the dates.
+
+### Summary page
+
+- **Test Results** contains Passed / Total, Failures + Errors, and Skipped. **Coverage Results**
+  contains the Line, Branch, and Function percentages.
+- Each metric uses its last available UTC date. A metric does not include modules from an earlier
+  date.
+- The column **Report execution date (UTC)** shows the date of the last test or coverage run as
+  `YYYY-MM-DD`, or "No data".
+
+### Arrows
+
+The arrows compare the percentages, or the status, of two adjacent dates:
+
+| Arrow | Description |
+|---|---|
+| ↑ | The value is better. |
+| ↓ | The value is worse. |
+| → | The value is the same, with two decimals. |
+
+The first date and missing data have no arrow. The plugin does not count NOT RUN as a successful
+run.
+
+### Incorrect data
+
+The plugin stops before it publishes if it finds one of these problems:
+
+- a time without a time zone
+- an incorrect count
+- a different project
+- a report type that it does not support
+- two different events with the same ID.
+
+If two events with the same ID are equal, the plugin uses one of them.
 
 ## Pages
 
-Pages use native tables, status badges and links. Titles must be unique within the space. The
-publisher checks its visible ownership marker and immediate parent before updating an existing
-page, refusing to overwrite unmanaged pages. Updates increment the page version; an identical
-body is not updated (ignoring Confluence-generated macro IDs, link version attributes and
-macro-parameter order). Each page is read back after writing and its normalized content and
-width settings are verified. Changing titles or parents creates new pages rather than moving or
-deleting existing ones. Concurrent version conflicts fail explicitly. A multi-page publish is not
-transactional: on failure, earlier pages may already be updated; fix the error and rerun.
+The pages use the tables, status labels, and links of Confluence. Each title must be different from
+all other titles in the space.
+
+Before the plugin updates a page, it examines the parent of the page and the visible Qualix mark. If
+the page is not a Qualix page, the plugin does not change it.
+
+An update adds 1 to the version of the page. If the contents are the same, the plugin does not
+update the page. This comparison ignores the macro IDs from Confluence, the version attributes of
+links, and the sequence of macro parameters. After each update, the plugin reads the page again and
+verifies its contents and its width.
+
+If you change the title or the parent, the plugin makes new pages. It does not move or delete the
+old pages.
+
+If a different program changes the page at the same time, the plugin stops with an error. The
+publication of many pages is not one transaction. Thus, some pages can have new contents after an
+error. Correct the error, and publish again.
 
 ## Troubleshooting
 
-* **"Set CONFLUENCE_USER and CONFLUENCE_API_TOKEN before publishing"**: export them or add them
-  to `.env` (or point `user_env`/`token_env` at other variables).
-* **"configure report_file/report_store_url or a 'store' sink"**: add a `store` sink, or set
-  `report_store_url`/`report_file` explicitly.
-* **Nothing published after `qualix run`**: the sink has `when: manual`, or no task produced
-  events; use `qualix publish`.
-* **A page is refused**: a page with that title exists but is not managed by Qualix or has another
-  parent. Change `page_title` or move/remove the page.
-* **Missing raw report snapshot**: `raw_reports_directory` does not point at the `archive_dir`
-  that wrote the history; set it, or `upload_raw_reports: false`.
+* **"Set CONFLUENCE_USER and CONFLUENCE_API_TOKEN before publishing"**: Export the variables, or add
+  them to `.env`. To use different variables, set `user_env` and `token_env`.
+* **"configure report_file/report_store_url or a 'store' sink"**: Add a `store` sink, or set
+  `report_store_url` or `report_file`.
+* **`qualix run` does not publish**: The sink has `when: manual`, or no task made events. Use the
+  command `qualix publish`.
+* **The plugin does not accept a page**: A page with that title exists, but it is not a Qualix page,
+  or it has a different parent. Change `page_title`, or move or remove the page.
+* **A copy of a report is missing**: `raw_reports_directory` is not the `archive_dir` of the
+  history. Set the correct directory, or set `upload_raw_reports: false`.

@@ -1,67 +1,78 @@
 # Build results: compiler diagnostics and module dependencies
 
-Same approach as [ANALYSIS_DATA_MODEL.md](ANALYSIS_DATA_MODEL.md): the tables are
-**tool-independent**, and each tool has its own small extension that converts its output into
-the shared records of `qualix.reports.build`. Adding clang, rustc or another dependency source
-does not change the tables, the views or the dashboards built on them.
+This data model uses the same method as the [analysis data model](ANALYSIS_DATA_MODEL.md). The
+tables are **independent of the tools**. Each tool has a small plugin that converts its output into
+the shared records of `qualix.reports.build`. You can add clang, rustc, or a different source of
+dependencies. The tables, the views, and their dashboards do not change.
 
 | Plugin | Parser (`parse.with`) | Input | Event `report_type` | Tables |
 |---|---|---|---|---|
 | `qualix_gcc` | `gcc` | GCC `-fdiagnostics-format=json` files | `build_diagnostics` | `report_build_diagnostics` |
-| `qualix_graphviz` | `graphviz` | DOT graph (e.g. `cmake --graphviz`) | `dependencies` | `report_dependency_nodes`, `report_dependency_edges` |
-| future `qualix_clang` / `qualix_rustc` | e.g. `rustc` | SARIF / JSON | `build_diagnostics` | `report_build_diagnostics` |
+| `qualix_graphviz` | `graphviz` | DOT graph (such as `cmake --graphviz`) | `dependencies` | `report_dependency_nodes`, `report_dependency_edges` |
+| Possible `qualix_clang` or `qualix_rustc` | Such as `rustc` | SARIF or JSON | `build_diagnostics` | `report_build_diagnostics` |
 
-All tables join to `report_events` on `event_id`. They and their views are created the first time
-a run writes to the store; existing databases need no migration.
+The column `event_id` connects all the tables to `report_events`. Qualix makes the tables and views
+when a run writes to the store for the first time. It is not necessary to migrate an existing
+database.
 
-## `report_build_diagnostics`: one row per distinct diagnostic and build target
+## `report_build_diagnostics`: one row for each diagnostic and build target
 
-| Column | Meaning |
+| Column | Description |
 |---|---|
-| `tool` | `gcc`, `clang`, `rustc`, … |
-| `severity` | Normalized: `error`, `warning`, `note` |
-| `tool_severity` | The compiler's own kind (`fatal error`, `pedantic warning`, …) |
-| `rule_id` | Warning option / lint / error code (`-Wunused-function`, `unused_variables`, `E0308`); NULL for plain errors |
-| `build_target` | Unit that compiled it: CMake target (from `CMakeFiles/<target>.dir/`), crate, … |
-| `file`, `line_no`, `column_no` | Location, relative to the git work tree (after `path_map`) |
-| `message` | Diagnostic text |
-| `occurrences` | Translation units of that target reporting it. A header warning is one row per target, not one per `.c` file |
-| `fingerprint` | Same value across builds while the diagnostic exists, even if its line moves |
+| `tool` | `gcc`, `clang`, `rustc`, and others. |
+| `severity` | The normalized severity: `error`, `warning`, or `note`. |
+| `tool_severity` | The severity from the compiler, such as `fatal error` or `pedantic warning`. |
+| `rule_id` | The warning option, the lint, or the error code (`-Wunused-function`, `unused_variables`, `E0308`). It is NULL for errors without a code. |
+| `build_target` | The unit that compiled the file: a CMake target (from `CMakeFiles/<target>.dir/`), a crate, or an equivalent unit. |
+| `file`, `line_no`, `column_no` | The location, relative to the git work tree (after `path_map`). |
+| `message` | The text of the diagnostic. |
+| `occurrences` | The number of translation units of the target that report it. A warning in a header is one row for each target. It is not one row for each `.c` file. |
+| `fingerprint` | An identifier that stays the same in all builds while the diagnostic exists, also if its line changes. |
 
-Compilers only write a diagnostics file for translation units that have diagnostics, so **no file
-means a clean build**: it is recorded as a run with zero diagnostics. A missing build directory
-fails the action.
+A compiler writes a diagnostics file only for translation units with diagnostics. Thus, **no file
+means a clean build**. Qualix records a run with zero diagnostics. If the build directory is
+missing, the task fails.
 
-## `report_dependency_nodes` / `report_dependency_edges`
+## `report_dependency_nodes` and `report_dependency_edges`
 
 | Table | Columns |
 |---|---|
-| nodes | `tool`, `name`, `kind` (`executable`, `static_library`, `shared_library`, `module_library`, `interface_library`, `object_library`, `external`, `custom`, `unknown`), `tool_kind` (raw, e.g. the DOT shape), `fan_in` (direct dependents), `fan_out` (direct dependencies) |
-| edges | `tool`, `source` (depends on) → `target`, `scope` (`public`, `private`, `interface`, `unknown`), `tool_scope` (raw, e.g. the DOT style) |
+| nodes | `tool`, `name`, `kind` (`executable`, `static_library`, `shared_library`, `module_library`, `interface_library`, `object_library`, `external`, `custom`, `unknown`), `tool_kind` (the initial value, such as the DOT shape), `fan_in` (the number of modules that directly use this module), `fan_out` (the number of modules that this module directly uses) |
+| edges | `tool`, `source` (depends on) → `target`, `scope` (`public`, `private`, `interface`, `unknown`), `tool_scope` (the initial value, such as the DOT style) |
 
 ## Views
 
-| View | One row per |
+| View | One row for each |
 |---|---|
 | `build_diagnostics_flat` | diagnostic × build |
 | `dependency_nodes_flat` | module × build |
 | `dependency_edges_flat` | link × build |
 
-They carry the usual event context: `project`, `component`, `module`, `report_day`,
-`reported_at` and the git columns. For a current-state page, filter on the latest `reported_at`
-of the component. To compare two builds, use `fingerprint` (new vs fixed diagnostics) or the
-`source`/`target` pairs (added vs removed links).
+The views also contain `project`, `component`, `module`, `report_day`, `reported_at`, and the git
+columns.
 
-Build events are not part of `component_analysis_daily` / `component_daily`, and the Confluence
+- For a page that shows the current condition, filter on the last `reported_at` of the component.
+- To compare the diagnostics of two builds, use `fingerprint`. It shows the new and the corrected
+  diagnostics.
+- To compare the links of two builds, use the `source` and `target` pairs. They show the added and
+  the removed links.
+
+Build events are not part of `component_analysis_daily` or `component_daily`. The Confluence
 dashboard ignores them.
 
-## Adding another compiler or dependency source
+## How to add a compiler or a source of dependencies
 
-Subclass `BuildDiagnosticsParser` or `DependencyGraphParser` from `qualix.api` and implement
-`parse_report(path, options)` with `make_build_run`, `make_build_diagnostic`,
-`make_dependency_node` and `make_dependency_edge` from `qualix.api.records` (see
-[PLUGIN_API.md](PLUGIN_API.md)). The `path_map`, `source_root` and `exclude_rules` options, path
-normalization, deduplication, fingerprints, fan-in/fan-out, the summary, the rows and the views
-are inherited. A build-diagnostics parser treats "no file" as a clean build and a missing
-directory as an error. `qualix-core/tests/integration/test_build_store.py` shows a rustc stand-in sharing the
-table with GCC.
+1. Write a subclass of `BuildDiagnosticsParser` or `DependencyGraphParser` from `qualix.api`.
+2. Write its method `parse_report(path, options)`. Use `make_build_run`, `make_build_diagnostic`,
+   `make_dependency_node`, and `make_dependency_edge` from `qualix.api.records`.
+
+For more data, refer to [Writing plugins](PLUGIN_API.md). The base class supplies these functions:
+
+- the options `path_map`, `source_root`, and `exclude_rules`
+- normalized paths, without duplicate records
+- fingerprints, fan-in, and fan-out
+- the summary, the rows, and the views.
+
+For a parser of build diagnostics, no file means a clean build, and a missing directory is an error.
+For an example, refer to `qualix-core/tests/integration/test_build_store.py`. It contains a small
+rustc parser that uses the same table as GCC.

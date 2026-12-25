@@ -34,7 +34,7 @@ def postgres_url():
     try:
         import psycopg  # noqa: F401  (driver presence check)
     except ImportError:
-        pytest.skip("psycopg is not installed (pip install qualix[postgresql])")
+        pytest.skip("psycopg is not installed (make install)")
     url = _build_database_url()
     engine = create_engine(url, pool_pre_ping=True, pool_size=1)
     try:

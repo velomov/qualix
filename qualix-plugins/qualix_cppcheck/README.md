@@ -8,7 +8,7 @@ produces `static_analysis` events. The findings go into the shared, tool-indepen
 The XML format is used rather than cppcheck's SARIF output, because the XML keeps cppcheck's
 severities (style, performance, portability) and the CWE.
 
-The plugin is found through its entry point once installed (`pip install qualix`, or `pip install qualix-cppcheck`).
+The plugin is found through its entry point once [installed](../../README.md#install) with Qualix.
 
 ## Producing the report
 

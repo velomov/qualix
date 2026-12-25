@@ -4,8 +4,7 @@ Parser `gcov`: reads gcovr JSON coverage reports and produces `coverage` events 
 branch and function counts per file and per function. Qualix does not run gcov or gcovr: the
 task's command does.
 
-Installed with Qualix (`pip install qualix`) or on its own
-(`pip install qualix-gcov`). The plugin is found through its entry point.
+The plugin is [installed](../../README.md#install) with Qualix from the repository. It is found through its entry point.
 
 ## Producing the report
 

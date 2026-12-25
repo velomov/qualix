@@ -12,14 +12,20 @@ The full description of each key and command is in [Configuration](CONFIGURATION
 Install the `qualix` command and the standard plugins:
 
 ```bash
-pip install qualix
+git clone https://github.com/velomov/qualix.git
+cd qualix
+pip install ./qualix-core ./qualix-plugins/* ./qualix-cli
 ```
 
-To keep the results in a PostgreSQL or MariaDB database, install one of these packages:
+Qualix is not on PyPI. The PyPI package with the name `qualix` is a different project. Do not
+install it.
+
+To keep the results in a PostgreSQL or MariaDB database, also use one of these commands in the
+same directory:
 
 ```bash
-pip install "qualix[postgresql]"
-pip install "qualix[mariadb]"
+pip install "./qualix-core[postgresql]"
+pip install "./qualix-core[mariadb]"
 ```
 
 Qualix finds the installed plugins automatically. To see the parsers, sinks, report types, and
@@ -138,8 +144,8 @@ The `store` sink keeps the history of the results. Its `target` is a JSON file o
 |---|---|
 | `.qualix/history.json` | Local tests. |
 | `sqlite:///qualix.db` | One computer. |
-| `postgresql+psycopg://user@host/qualix` | Teams and CI. Install `qualix[postgresql]`. |
-| `mysql+pymysql://user@host/qualix` | MariaDB or MySQL. Install `qualix[mariadb]`. |
+| `postgresql+psycopg://user@host/qualix` | Teams and CI. Install `qualix-core[postgresql]`. |
+| `mysql+pymysql://user@host/qualix` | MariaDB or MySQL. Install `qualix-core[mariadb]`. |
 
 Do not write passwords in the configuration file. If you do, all persons who can read the file can
 read the passwords. Put them in the environment or in the `.env` file, and use `${env:NAME}`.

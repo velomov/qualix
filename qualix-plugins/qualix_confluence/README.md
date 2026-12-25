@@ -5,9 +5,8 @@ summary page under a configured parent, with a child history page for every repo
 explicitly configured component. It reads the history that the run's `store` sink writes; it
 never modifies that history, and it does not inject arbitrary HTML or scripts.
 
-Installed with Qualix (`pip install "qualix[confluence]"`, which also installs matplotlib for the
-charts) or on its own (`pip install qualix-confluence`). The plugin is found through
-its entry point.
+The plugin is [installed](../../README.md#install) with Qualix from the repository, which also installs
+matplotlib for the charts. It is found through its entry point.
 
 ## Configuration
 

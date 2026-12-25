@@ -33,7 +33,7 @@ they leave behind, turns them into **events** and hands the events to **sinks**.
 | `qualix` (import `qualix_cli`) | the `qualix` command: arguments, console output, exit codes | `qualix-core`, standard plugins |
 | `qualix-web` | web interface | the `qualix` command (protocol v1) |
 
-`pip install qualix` gives the command and the standard plugins; the library alone is
+The `qualix` distribution gives the command and the standard plugins; the library alone is
 `qualix-core`. The CLI holds no logic of its own: a run is `qualix.engine.session`
 (`prepare`, `execute`), and what `--format json` prints comes from `qualix.engine.documents`, so
 any other front end gets exactly the same behaviour.

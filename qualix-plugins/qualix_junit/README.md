@@ -4,8 +4,7 @@ Parser `junit`: reads JUnit/xUnit XML test results, whatever test runner wrote t
 produces `unit_test` events. Qualix does not run the tests: the task's `run` command does, and
 the parser reads the report afterwards.
 
-Installed with Qualix (`pip install qualix`) or on its own
-(`pip install qualix-junit`). The plugin is found through its `qualix.plugins` entry
+The plugin is [installed](../../README.md#install) with Qualix from the repository. It is found through its `qualix.plugins` entry
 point, so no `plugins:` entry is needed unless you set `autoload_plugins: false`.
 
 ## Producing the report

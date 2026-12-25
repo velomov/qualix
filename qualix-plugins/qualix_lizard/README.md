@@ -10,8 +10,8 @@ It has two parts:
 * `python -m qualix_lizard` runs lizard as an ordinary command and writes a JSON report;
 * the `lizard` parser reads that report.
 
-Installed with Qualix (`pip install qualix`) or on its own (`pip install qualix-lizard`); both install `lizard`. The plugin is found through its
-entry point.
+The plugin is [installed](../../README.md#install) with Qualix from the repository, which also installs
+`lizard`. It is found through its entry point.
 
 ## Producing the report
 
@@ -58,6 +58,6 @@ columns stay NULL instead of holding misleading zeros.
 
 * **"Paths not found"** (exit code 2): paths are relative to the task's `cwd` (the component path
   by default).
-* **No lizard module**: install the plugin (`pip install qualix-lizard`) or `pip install lizard`.
+* **No lizard module**: use `pip install lizard`.
 * **The parser rejects the file**: it only reads reports written by `python -m qualix_lizard`,
   not lizard's own XML/CSV output.

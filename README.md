@@ -1,5 +1,19 @@
 # Qualix
 
+[![CI](https://github.com/velomov/qualix/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/velomov/qualix/actions/workflows/ci.yml?query=branch%3Amain)
+[![Tests](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fvelomov%2Fqualix%2Fbadges%2Ftests.json)](https://github.com/velomov/qualix/actions/workflows/ci.yml?query=branch%3Amain)
+[![Coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fvelomov%2Fqualix%2Fbadges%2Fcoverage.json)](https://github.com/velomov/qualix/actions/workflows/ci.yml?query=branch%3Amain)
+[![CodeQL](https://github.com/velomov/qualix/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/velomov/qualix/actions/workflows/codeql.yml)
+[![Security audit](https://github.com/velomov/qualix/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/velomov/qualix/actions/workflows/security.yml)
+
+[![Linux versions tested](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fvelomov%2Fqualix%2Fbadges%2Flinux.json)](https://github.com/velomov/qualix/actions/workflows/ci.yml?query=branch%3Amain)
+[![Python 3.9 to 3.14](https://img.shields.io/badge/python-3.9%20%7C%203.10%20%7C%203.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-blue?logo=python&logoColor=white)](https://github.com/velomov/qualix/actions/workflows/ci.yml?query=branch%3Amain)
+[![Databases: SQLite, PostgreSQL, MariaDB](https://img.shields.io/badge/databases-SQLite%20%7C%20PostgreSQL%20%7C%20MariaDB-blue)](https://github.com/velomov/qualix/actions/workflows/ci.yml?query=branch%3Amain)
+
+[![Lint: ruff](https://img.shields.io/badge/lint-ruff-261230?logo=ruff)](ruff.toml)
+[![Types: mypy](https://img.shields.io/badge/types-mypy-blue)](mypy.ini)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 Qualix runs the quality tasks of a software project (builds, tests, coverage, static analysis,
 complexity, anything with a command), reads the reports those tools leave behind, and publishes
 the results: a history file or database, BI views, dashboards, quality gates and notifications.

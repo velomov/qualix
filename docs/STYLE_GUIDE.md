@@ -52,6 +52,7 @@ These pages use the rules on this page:
 - the [home page](index.md)
 - the [quick start](QUICKSTART.md)
 - the [user guide](USER_GUIDE.md)
+- the [configuration](CONFIGURATION.md)
 - the introduction to the [standard plugins](plugins/index.md)
 - this style guide.
 

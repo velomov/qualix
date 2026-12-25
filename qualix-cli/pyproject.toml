@@ -3,8 +3,8 @@ requires = ["setuptools>=61.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-# The tool users install: 'pip install qualix' gives the 'qualix' command and the standard
-# plugins. The library is 'qualix-core'; the web interface is the 'web' extra.
+# The tool users install: it gives the 'qualix' command and the standard plugins. Not on PyPI,
+# where the name 'qualix' belongs to another project. The library is 'qualix-core'; the web interface is the 'web' extra.
 name = "qualix"
 version = "0.3.0"
 description = "Run quality tasks (tests, analysis, builds) with any tool, parse their reports and publish the results"
@@ -37,8 +37,8 @@ dev = ["pytest>=7.0.0", "pytest-cov>=4.0.0"]
 qualix = "qualix_cli.app:app"
 
 [project.urls]
-Source = "https://github.com/OrdisoEnterprise/qualix"
-Documentation = "https://github.com/OrdisoEnterprise/qualix/tree/main/docs"
+Source = "https://github.com/velomov/qualix"
+Documentation = "https://github.com/velomov/qualix/tree/main/docs"
 
 [tool.setuptools.packages.find]
 where = ["src"]

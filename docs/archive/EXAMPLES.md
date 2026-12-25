@@ -252,7 +252,7 @@ For flexible document storage:
 ```yaml
 - name: Run Qualix Tests
   run: |
-    pip install qualix
+    # install Qualix from a clone of the repository (it is not on PyPI)
     qualix run --config qualix.json
 ```
 
@@ -261,7 +261,7 @@ For flexible document storage:
 ```yaml
 test:
   script:
-    - pip install qualix
+    # install Qualix from a clone of the repository (it is not on PyPI)
     - qualix run --config qualix.json
 ```
 
@@ -270,7 +270,7 @@ test:
 ```groovy
 stage('Quality Check') {
   steps {
-    sh 'pip install qualix'
+    // install Qualix from a clone of the repository (it is not on PyPI)
     sh 'qualix run --config qualix.json'
   }
 }

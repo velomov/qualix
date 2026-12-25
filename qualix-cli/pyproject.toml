@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=61.0", "wheel"]
+requires = ["setuptools>=84.2.1", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -14,8 +14,8 @@ license = {text = "MIT"}
 authors = [{name = "Andres Sanchez Pascual"}]
 dependencies = [
     "qualix-core==0.3.*",
-    "typer>=0.9",
-    "rich>=13",
+    "typer>=0.29.1",
+    "rich>=15.0.0",
     # standard plugins
     "qualix-junit==0.3.*",
     "qualix-gcov==0.3.*",
@@ -31,7 +31,7 @@ web = ["qualix-web==0.3.*"]
 postgresql = ["qualix-core[postgresql]==0.3.*"]
 mariadb = ["qualix-core[mariadb]==0.3.*"]
 all = ["qualix[confluence,web,postgresql,mariadb]"]
-dev = ["pytest>=7.0.0", "pytest-cov>=4.0.0"]
+dev = ["pytest>=9.2.0", "pytest-cov>=7.1.0"]
 
 [project.scripts]
 qualix = "qualix_cli.app:app"

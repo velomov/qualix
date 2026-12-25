@@ -24,6 +24,7 @@ from typing import Any, Callable, Deque, Dict, List, Literal, Optional, Union
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from qualix_web.events import EventBus
+from qualix_web.settings import child_environment
 
 FINAL_RUN = ("success", "failed", "error", "cancelled")
 FINAL_TASK = ("success", "failed", "error", "blocked", "skipped", "cancelled")
@@ -384,6 +385,7 @@ class RunManager:
                     stdout=subprocess.PIPE,
                     stderr=stderr,
                     cwd=self.config.parent,
+                    env=child_environment(),
                     text=True,
                     bufsize=1,
                     start_new_session=True,

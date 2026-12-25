@@ -8,6 +8,8 @@ import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from qualix_web.settings import child_environment
+
 SUPPORTED_PROTOCOLS = (1,)
 
 
@@ -41,6 +43,7 @@ class QualixCLI:
                 text=True,
                 timeout=self.timeout,
                 cwd=self.config.parent,
+                env=child_environment(),
             )
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise CLIError(f"qualix {' '.join(args)}: {exc}") from exc
@@ -116,6 +119,7 @@ class QualixCLI:
                 text=True,
                 timeout=self.timeout,
                 cwd=path.parent,
+                env=child_environment(),
             )
             return json.loads(result.stdout)
         except (OSError, subprocess.TimeoutExpired, ValueError) as exc:
@@ -141,6 +145,7 @@ class QualixCLI:
             text=True,
             timeout=self.timeout,
             cwd=self.config.parent,
+            env=child_environment(),
         )
         try:
             document = json.loads(result.stdout)
@@ -170,6 +175,7 @@ class QualixCLI:
                 text=True,
                 timeout=self.timeout,
                 cwd=self.config.parent,
+                env=child_environment(),
             )
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise CLIError(f"qualix run --dry-run: {exc}") from exc
@@ -196,7 +202,11 @@ class QualixCLI:
 
     def version(self) -> str:
         result = subprocess.run(
-            [*self.command, "--version"], capture_output=True, text=True, timeout=30
+            [*self.command, "--version"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            env=child_environment(),
         )
         return result.stdout.strip().split()[-1] if result.returncode == 0 else "unknown"
 

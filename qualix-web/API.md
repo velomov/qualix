@@ -13,7 +13,7 @@ vocabulary.
 |---|---|
 | `viewer` | read everything (graph, runs, logs, config, plugins) |
 | `operator` | + start, cancel, retry runs |
-| `admin` | + change the configuration |
+| `admin` | + validate and change the configuration |
 
 Auth modes (server setting): `none` (local use; everyone is `admin`), `local` (users file,
 session cookie), `proxy` (an authenticating reverse proxy such as oauth2-proxy sets user and
@@ -51,7 +51,8 @@ carries `{"detail": "...", "check": <check document>}`.
  "edges": [{"from": "net:build", "to": "net:test", "kind": "needs"},
            {"from": "net:test", "to": "net:lint", "kind": "after"}]}
 ```
-Task document:
+Task document (secret values in `commands`, `spec` and `metadata` are masked unless the user is
+`admin`):
 ```json
 {"id": "net:test", "name": "test", "component": "net", "description": null,
  "enabled": true, "tags": ["test"], "commands": ["ctest --test-dir build ..."],
@@ -190,7 +191,7 @@ reused, parse only).
 `{"file": "/work/qualix.yaml", "format": "yaml", "content": "...", "etag": "\"sha256...\"",
   "files": ["/work/qualix.yaml", ...], "writable": true}`
 
-`POST /api/v1/config/validate` `{"file": optional, "content": "..."}` → check document (nothing
+`POST /api/v1/config/validate` (admin: it loads the plugins the content names) `{"file": optional, "content": "..."}` → check document (nothing
 saved; includes are resolved relative to the real file).
 
 `PUT /api/v1/config` `{"file": optional, "content": "...", "etag": "<from GET>",
@@ -212,7 +213,8 @@ configuration directory; nothing outside it is served (403).
 ## Operations
 
 `GET /healthz` → `{"status": "ok"}` (process up). `GET /readyz` → 200 when the configuration
-loads and `qualix` runs, else 503 with `{"status": "...", "detail": "..."}`.
+loads and `qualix` runs, else 503 with `{"status": "..."}` (no login needed, so the reason is
+only in the server log and `/api/v1/check`).
 `GET /metrics` → Prometheus text: `qualix_web_runs_total{status}`, `qualix_web_runs_active`,
 `qualix_web_runs_queued`, `qualix_web_task_duration_seconds` (summary),
 `qualix_web_http_requests_total{method,status}`.

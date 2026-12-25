@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ipaddress
+import os
 import secrets
 import shlex
 import sys
@@ -24,6 +25,28 @@ def is_loopback(host: str) -> bool:
         return False
 
 
+# Settings that are credentials: never passed on to qualix, hence to the tasks it runs
+SECRET_VARIABLES = (
+    "QUALIX_WEB_ADMIN_PASSWORD",
+    "QUALIX_WEB_ADMIN_PASSWORD_FILE",
+    "QUALIX_WEB_SECRET_KEY",
+)
+
+
+def child_environment() -> Dict[str, str]:
+    """The environment of the qualix processes: this one without the server's own secrets."""
+    return {key: value for key, value in os.environ.items() if key not in SECRET_VARIABLES}
+
+
+def write_private(path: Path, text: str) -> None:
+    """Write a file that is never readable by other users, not even while it is created."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with open(descriptor, "w", encoding="utf-8") as stream:
+        path.chmod(0o600)  # the file may already have existed with another mode
+        stream.write(text)
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="QUALIX_WEB_", extra="ignore")
 
@@ -37,6 +60,11 @@ class Settings(BaseSettings):
         "none on loopback, local otherwise",
     )
     insecure: bool = Field(default=False, description="Allow auth=none on a public address")
+    allowed_hosts: str = Field(
+        default="",
+        description="Accepted Host headers, comma separated, or '*' (default: the loopback names "
+        "with auth=none on loopback, any otherwise)",
+    )
     state_dir: Optional[Path] = Field(
         default=None,
         description="Runs, events, audit log, secret key (default: <config dir>/.qualix-web)",
@@ -121,14 +149,25 @@ class Settings(BaseSettings):
     def trusted(self) -> List[str]:
         return [item.strip() for item in self.trusted_proxies.split(",") if item.strip()]
 
+    @property
+    def hosts(self) -> Optional[List[str]]:
+        """Accepted host names, or None for any. Without a login the Host header is the only thing
+        telling this server from an attacker's name resolving to 127.0.0.1 (DNS rebinding)."""
+        names = [item.strip().lower() for item in self.allowed_hosts.split(",") if item.strip()]
+        if "*" in names:
+            return None
+        if names:
+            return names
+        if self.auth == "none" and is_loopback(self.host):
+            return ["localhost", "127.0.0.1", "::1", self.host.lower()]
+        return None
+
     def session_key(self) -> str:
         if self.secret_key:
             return self.secret_key
         path = self.state_path / "secret.key"
         if path.is_file():
             return path.read_text(encoding="utf-8").strip()
-        path.parent.mkdir(parents=True, exist_ok=True)
         key = secrets.token_urlsafe(48)
-        path.write_text(key, encoding="utf-8")
-        path.chmod(0o600)
+        write_private(path, key)
         return key

@@ -24,7 +24,12 @@ def _dotenv_values(path: Path) -> Dict[str, str]:
         if not line or line.startswith("#") or "=" not in line:
             continue
         key, value = line.removeprefix("export ").split("=", 1)
-        values[key.strip()] = value.strip().strip("'\"")
+        value = value.strip()
+        if value[:1] in ("'", '"'):
+            value = value[1:].split(value[0], 1)[0]
+        else:
+            value = re.split(r"\s#", value, maxsplit=1)[0].rstrip()  # an inline comment
+        values[key.strip()] = value
     return values
 
 
@@ -61,18 +66,51 @@ def safe_log_path(path: Optional[str], logs_root: Path) -> Optional[Path]:
     return candidate if candidate.is_file() else None
 
 
-def read_chunk(path: Path, offset: int, limit: int, finished: bool) -> Tuple[str, int, int, bool]:
-    """(text, next_offset, size, complete). While the task runs, only whole lines are returned so
-    a secret is never split between two chunks."""
+def _mask(raw: bytes, secrets: Iterable[bytes], start: int, end: int) -> bytes:
+    """``raw[start:end]`` with every secret of ``raw`` masked, also those cut by the bounds."""
+    spans: List[Tuple[int, int]] = []
+    for secret in secrets:
+        found = raw.find(secret)
+        while found >= 0:
+            spans.append((found, found + len(secret)))
+            found = raw.find(secret, found + 1)
+    result, position = [], start
+    covered = 0  # end of the last masked span: overlapping secrets share one mask
+    for first, last in sorted(spans):
+        if last <= start or first >= end:
+            continue
+        if first >= covered:
+            result += [raw[position:first], MASK.encode()]
+        covered = max(covered, last)
+        position = max(position, covered)
+    result.append(raw[position:end])
+    return b"".join(result)
+
+
+def read_chunk(
+    path: Path, offset: int, limit: int, finished: bool, secrets: Iterable[str] = ()
+) -> Tuple[str, int, int, bool]:
+    """(text, next_offset, size, complete), with ``secrets`` masked. The caller chooses the bounds,
+    so secrets are searched in the file around them: asking for a few bytes at a time does not
+    reveal one. While the task runs, only whole lines are returned (or full chunks whose
+    surroundings are already written)."""
+    needles = [secret.encode("utf-8", "surrogateescape") for secret in secrets if secret]
+    margin = max((len(needle) for needle in needles), default=1) - 1
     size = path.stat().st_size
     offset = max(0, min(offset, size))
+    before = min(offset, margin)
+    wanted = max(0, min(limit, size - offset))
     with path.open("rb") as stream:
-        stream.seek(offset)
-        data = stream.read(max(0, min(limit, size - offset)))
-    reached_end = offset + len(data) >= size
-    if not (finished and reached_end):
-        cut = data.rfind(b"\n")
-        data = data[: cut + 1] if cut >= 0 else (data if len(data) >= limit else b"")
-    next_offset = offset + len(data)
+        stream.seek(offset - before)
+        raw = stream.read(before + wanted + margin)
+    length = min(wanted, len(raw) - before)
+    if not (finished and offset + length >= size):
+        cut = raw.rfind(b"\n", before, before + length)
+        if cut >= 0:
+            length = cut + 1 - before
+        elif length < limit or (not finished and offset + length + margin > size):
+            length = 0
+    next_offset = offset + length
     complete = finished and next_offset >= size
-    return data.decode("utf-8", errors="replace"), next_offset, size, complete
+    text = _mask(raw, needles, before, before + length).decode("utf-8", errors="replace")
+    return text, next_offset, size, complete

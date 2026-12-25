@@ -50,6 +50,11 @@ and Dependabot proposes dependency and action updates weekly. Two more workflows
 and never block a merge: `codeql.yml` (static analysis, on pull requests and weekly) and
 `scorecard.yml` (OpenSSF Scorecard, on `main` and weekly).
 
+On `main`, the advisory `README badges` job reads the reports of the test jobs (`dev/badges.py`) and
+writes the test pass rate, the coverage and the tested Linux versions to the `badges` branch, where
+shields.io reads them. The Python and database badges are static text in the README: change them
+when you change the test matrix.
+
 Actions are pinned to a commit SHA with the version in a comment
 (`uses: actions/checkout@<sha> # v7.0.1`); Dependabot updates both. A checkout that does not push
 sets `persist-credentials: false`. Report vulnerabilities as described in
@@ -179,6 +184,9 @@ Build the site with Python 3.13 or later (only the documentation tools need it):
 pip install -r docs/requirements.txt
 make docs                      # docs/_build/html/index.html; a broken link is an error
 ```
+
+`.github/workflows/pages.yml` publishes the site at <https://velomov.github.io/qualix/> on every push
+to `main`.
 
 Add a new page to a `toctree` in `docs/index.md`. Link to other files with ordinary relative links:
 they work on GitHub, and in the site they lead to the page of the file or to GitHub. Write in

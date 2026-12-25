@@ -98,6 +98,8 @@ jobs:
           cache: pip
           cache-dependency-path: "**/pyproject.toml"
       - run: make install
+      - name: Record the Linux version (for the README badge)
+        run: mkdir -p reports && (. /etc/os-release && echo "$NAME $VERSION_ID") > reports/os.txt
       - name: Tests (unit, integration, PostgreSQL and MariaDB)
         working-directory: qualix-core
         run: >-
@@ -190,7 +192,15 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
       - run: npm run lint
-      - run: npm run test
+      - run: >-
+          npm run test -- --reporter=default --reporter=junit
+          --outputFile.junit=../../reports/frontend-junit.xml
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: frontend-reports
+          path: reports/
+          retention-days: 14
       - run: npm run build
 
   vscode:
@@ -211,7 +221,17 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
       - run: npm run lint
-      - run: npm test
+      - run: mkdir -p ../reports && npm test
+        env:
+          NODE_OPTIONS: >-
+            --test-reporter=spec --test-reporter-destination=stdout
+            --test-reporter=junit --test-reporter-destination=../reports/vscode-junit.xml
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: vscode-reports
+          path: reports/
+          retention-days: 14
       - run: npm run package
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -316,3 +336,32 @@ jobs:
                     if job['result'] != 'success'}
           print('failed:', failed or 'none')
           sys.exit(1 if failed else 0)"
+
+  # Data of the README badges, on the 'badges' branch (one commit, replaced on every run).
+  # Advisory: it only runs on main, after the tests, and is not in the needs of ci-ok.
+  badges:
+    name: README badges
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [test-core, test-cli, test-web, frontend, vscode]
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read  # download the reports
+      contents: write  # update the 'badges' branch
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the reports of this run
+        run: gh run download "$GITHUB_RUN_ID" --pattern '*-reports*' --dir reports
+      - run: python3 dev/badges.py reports badges
+      - name: Publish them (a commit made through the API is signed by GitHub)
+        run: |
+          api="repos/$GITHUB_REPOSITORY/git"
+          tree=$(jq -n '{tree: [inputs | {path: (input_filename | sub(".*/"; "")), mode: "100644",
+                                          type: "blob", content: (tojson + "\n")}]}' badges/*.json \
+                 | gh api "$api/trees" --input - --jq .sha)
+          commit=$(gh api "$api/commits" -f message="Badges of $GITHUB_SHA" -f tree="$tree" --jq .sha)
+          gh api -X PATCH "$api/refs/heads/badges" -f sha="$commit" -F force=true --silent ||
+            gh api "$api/refs" -f ref=refs/heads/badges -f sha="$commit" --silent

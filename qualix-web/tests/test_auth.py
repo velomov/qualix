@@ -1,8 +1,13 @@
 """Authentication modes, roles, CSRF and security headers."""
 
+import json
+
 import pytest
+import uvicorn
+from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
+from qualix_web import cli
 from qualix_web.auth import hash_password, verify_password
 from qualix_web.settings import Settings
 from tests.conftest import HEADERS, login, make_client
@@ -71,7 +76,7 @@ def test_proxy_mode(project):
     client, _settings = make_client(
         project,
         auth="proxy",
-        trusted_proxies="testclient",
+        peer="127.0.0.1",
         proxy_roles="qa-admins=admin,devs=operator",
         proxy_default_role="none",
     )
@@ -90,3 +95,82 @@ def test_proxy_mode(project):
     with untrusted:
         response = untrusted.get("/api/v1/me", headers={"X-Forwarded-User": "ana"})
         assert response.status_code == 401 and "proxy" in response.json()["detail"]
+
+
+def test_proxy_mode_as_served_with_forwarded_for(project, monkeypatch):
+    """The user's own address in X-Forwarded-For must not be taken for the address of the proxy."""
+    served = {}
+    monkeypatch.setattr(uvicorn, "run", lambda app, **options: served.update(options, app=app))
+    cli.main(["serve", "--config", str(project), "--auth", "proxy"])
+    config = uvicorn.Config(**served)
+    config.load()
+    headers = {"X-Forwarded-User": "ana", "X-Forwarded-For": "203.0.113.7"}
+    trusted = TestClient(config.loaded_app, client=("127.0.0.1", 50000))
+    assert trusted.get("/api/v1/me", headers=headers).json()["user"] == "ana"
+    untrusted = TestClient(config.loaded_app, client=("203.0.113.7", 50000))
+    headers["X-Forwarded-For"] = "127.0.0.1"
+    assert untrusted.get("/api/v1/me", headers=headers).status_code == 401
+
+
+@pytest.mark.parametrize(
+    ("peer", "status"),
+    [
+        ("10.1.2.3", 200),
+        ("::ffff:10.1.2.3", 200),
+        ("fd00::5", 200),
+        ("192.0.2.1", 200),
+        ("192.0.2.2", 401),
+        ("10.2.0.1", 401),
+        ("testclient", 401),
+    ],
+)
+def test_trusted_networks(project, peer, status):
+    client, _settings = make_client(
+        project, auth="proxy", peer=peer, trusted_proxies="10.1.0.0/16, fd00::/64, 192.0.2.1"
+    )
+    with client:
+        response = client.get("/api/v1/me", headers={"X-Forwarded-User": "ana"})
+        assert response.status_code == status
+
+
+@pytest.mark.parametrize("value", ["*", "oauth2-proxy", "10.0.0.5/24"])
+def test_wrong_trusted_proxies_stop_the_start(project, value):
+    with pytest.raises(ValidationError, match="QUALIX_WEB_TRUSTED_PROXIES"):
+        Settings(config=project, auth="proxy", trusted_proxies=value)
+    assert Settings(config=project, trusted_proxies=value).auth == "none"  # not used
+
+
+@pytest.mark.parametrize(
+    ("forwarded", "logged"),
+    [
+        (None, "10.0.0.2"),
+        ("203.0.113.7", "203.0.113.7"),
+        ("203.0.113.7, 10.0.0.3", "203.0.113.7"),  # through two trusted proxies
+        ("1.2.3.4, 203.0.113.7", "203.0.113.7"),  # the first one was sent by the user
+        ("1.2.3.4, garbage, 10.0.0.3", "10.0.0.3"),
+    ],
+)
+def test_audit_log_has_the_address_of_the_user(project, forwarded, logged):
+    client, settings = make_client(
+        project,
+        auth="proxy",
+        peer="10.0.0.2",
+        trusted_proxies="10.0.0.0/24",
+        proxy_default_role="admin",
+    )
+    headers = {**HEADERS, "X-Forwarded-User": "ana"}
+    if forwarded:
+        headers["X-Forwarded-For"] = forwarded
+    with client:
+        run = client.post("/api/v1/runs", headers=headers, json={"selectors": ["lib:build"]})
+        assert run.status_code == 202, run.text
+    entry = json.loads((settings.state_dir / "audit.jsonl").read_text().splitlines()[-1])
+    assert entry["user"] == "ana" and entry["ip"] == logged
+
+
+def test_forwarded_for_is_ignored_without_a_trusted_proxy(local):
+    client, store = local
+    client.headers["X-Forwarded-For"] = "203.0.113.7"
+    login(client, "viewer")
+    log = store.path.parent / "audit.jsonl"
+    assert json.loads(log.read_text().splitlines()[-1])["ip"] == "testclient"

@@ -80,15 +80,16 @@ class Metrics:
 
 
 class Audit:
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, auth: Authenticator) -> None:
         self.path = path
+        self.auth = auth
 
     def __call__(self, request: Request, user: User, action: str, **details: Any) -> None:
         entry = {
             "time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "user": user.name,
             "role": user.role,
-            "ip": request.client.host if request.client else None,
+            "ip": self.auth.client_address(request),
             "action": action,
             **details,
         }
@@ -147,7 +148,7 @@ def create_app(settings: Settings) -> FastAPI:
     bus = EventBus()
     metrics = Metrics()
     auth = Authenticator(settings)
-    audit = Audit(settings.state_path / "audit.jsonl")
+    audit = Audit(settings.state_path / "audit.jsonl", auth)
     redact = Redactor([settings.config.parent / ".env"])
     archive = {"dir": settings.config.parent / ".qualix"}
 

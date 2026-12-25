@@ -8,12 +8,14 @@ import secrets
 import shlex
 import sys
 from pathlib import Path
-from typing import Dict, List, Literal, Optional
+from typing import Dict, List, Literal, Optional, Union
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROLES = ("viewer", "operator", "admin")
+Address = Union[ipaddress.IPv4Address, ipaddress.IPv6Address]
+Network = Union[ipaddress.IPv4Network, ipaddress.IPv6Network]
 
 
 def is_loopback(host: str) -> bool:
@@ -23,6 +25,15 @@ def is_loopback(host: str) -> bool:
         return ipaddress.ip_address(host).is_loopback
     except ValueError:
         return False
+
+
+def parse_address(text: str) -> Optional[Address]:
+    """An IP address, or None. An IPv4 peer of an IPv6 socket (``::ffff:10.0.0.1``) is IPv4."""
+    try:
+        address = ipaddress.ip_address(text.strip())
+    except ValueError:
+        return None
+    return getattr(address, "ipv4_mapped", None) or address
 
 
 # Settings that are credentials: never passed on to qualix, hence to the tasks it runs
@@ -84,7 +95,8 @@ class Settings(BaseSettings):
     )
     proxy_default_role: Literal["none", "viewer", "operator", "admin"] = "viewer"
     trusted_proxies: str = Field(
-        default="127.0.0.1,::1", description="Proxy mode: addresses allowed to set the headers"
+        default="127.0.0.1,::1",
+        description="Proxy mode: addresses and networks (CIDR) allowed to set the headers",
     )
     max_concurrent_runs: int = Field(default=2, ge=1)
     max_queued_runs: int = Field(default=20, ge=0)
@@ -104,6 +116,8 @@ class Settings(BaseSettings):
                 "auth=none on a non-loopback address exposes command execution; "
                 "use auth=local or proxy (or --insecure if a proxy protects it)"
             )
+        if self.auth == "proxy":
+            _ = self.trusted  # a wrong entry must stop the start, not reject every user later
         if self.state_dir is None:
             self.state_dir = self.config.parent / ".qualix-web"
         self.state_dir = self.state_dir.expanduser().resolve()
@@ -146,8 +160,18 @@ class Settings(BaseSettings):
         return mapping
 
     @property
-    def trusted(self) -> List[str]:
-        return [item.strip() for item in self.trusted_proxies.split(",") if item.strip()]
+    def trusted(self) -> List[Network]:
+        networks: List[Network] = []
+        for item in self.trusted_proxies.split(","):
+            if item.strip():
+                try:
+                    networks.append(ipaddress.ip_network(item.strip()))
+                except ValueError as exc:
+                    raise ValueError(
+                        f"QUALIX_WEB_TRUSTED_PROXIES: {exc} (use addresses or networks such as "
+                        "10.0.0.5 or 10.0.0.0/24)"
+                    ) from None
+        return networks
 
     @property
     def hosts(self) -> Optional[List[str]]:

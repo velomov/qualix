@@ -52,6 +52,9 @@ docker compose -f qualix-web/compose.yaml down
 `QUALIX_CONFIG` selects a different file in the workspace. The default is `qualix.yaml`.
 `QUALIX_BIND` selects the address of the host for the port. The default is `127.0.0.1`.
 
+The containers use the network `172.30.99.0/24`, and oauth2-proxy has the address `172.30.99.250`.
+If this network overlaps one of your networks, set `QUALIX_SUBNET` and `QUALIX_PROXY_IP`.
+
 **CAUTION: Use `0.0.0.0` only behind HTTPS. If you do not, other persons on the network can read the
 passwords.**
 
@@ -96,7 +99,7 @@ access to the host.**
 |---|---|
 | `none` | There is no login, and all users are admin. This is the default on localhost. The server permits it only on localhost, or with `--insecure` behind a proxy that gives protection. |
 | `local` | A file contains the users (scrypt hashes). The session cookie is signed, HttpOnly, and SameSite=Strict. There is a limit for the number of login attempts. This is the default in the container and when the server is not on localhost. |
-| `proxy` | Single sign-on through a proxy that authenticates the users, such as oauth2-proxy with Keycloak, Entra ID, GitHub, or Google. The proxy sends `X-Forwarded-User` and `X-Forwarded-Groups`. To give roles to groups, set `QUALIX_WEB_PROXY_ROLES=qa-admins=admin,devs=operator`. The server accepts these headers only from `QUALIX_WEB_TRUSTED_PROXIES`. |
+| `proxy` | Single sign-on through a proxy that authenticates the users, such as oauth2-proxy with Keycloak, Entra ID, GitHub, or Google. The proxy sends `X-Forwarded-User` and `X-Forwarded-Groups`. To give roles to groups, set `QUALIX_WEB_PROXY_ROLES=qa-admins=admin,devs=operator`. The server accepts these headers only from a proxy in `QUALIX_WEB_TRUSTED_PROXIES`. |
 
 ```bash
 qualix-web user add ana --role operator -c qualix.yaml        # asks for the password
@@ -119,6 +122,7 @@ Each setting is an option of `qualix-web serve` or an environment variable:
 | `QUALIX_WEB_HOST` / `_PORT` | `127.0.0.1` / `8080` | The address and the port. In the container, the address is `0.0.0.0`. |
 | `QUALIX_WEB_AUTH` | `auto` | `none`, `local`, or `proxy`. Refer to the section above. |
 | `QUALIX_WEB_ALLOWED_HOSTS` | loopback names if there is no login on localhost, all names in other conditions | The `Host` headers that the server accepts, with commas between them, or `*`. Set it when a proxy sends a different name to a server without a login. |
+| `QUALIX_WEB_TRUSTED_PROXIES` | `127.0.0.1,::1` (in `compose.yaml`: the address of oauth2-proxy) | Only for `proxy`. The addresses and networks (CIDR, such as `10.0.0.0/24`) of the proxies, with commas between them. The server compares them with the address that connects to it, and not with `X-Forwarded-For`. |
 | `QUALIX_WEB_STATE_DIR` | `<config dir>/.qualix-web` | The directory for the web runs and their events, the audit log, the users, and the session key. Add it to `.gitignore`. |
 | `QUALIX_WEB_MAX_CONCURRENT_RUNS` | `2` | The maximum number of runs from the interface at the same time. Other runs wait in a queue (`QUALIX_WEB_MAX_QUEUED_RUNS`, 20). Runs that use the same directory wait for each other, because Qualix locks the directories. |
 | `QUALIX_WEB_GIT_COMMIT` | `false` | If this is `true`, the server commits each change of the configuration from the interface. The commit message contains the author. |
@@ -135,6 +139,10 @@ server has these protections:
 - **Network:** If the server is not on localhost, there is always a login. Put the server behind
   HTTPS. The compose profile `tls` adds Caddy with automatic certificates. The profile `sso` adds
   oauth2-proxy.
+- **Trusted proxies:** With `auth=proxy`, a computer in `QUALIX_WEB_TRUSTED_PROXIES` can give the
+  name of any user. Thus, include only the proxy, and not a full network that has other computers.
+  Do not include the gateway of a Docker network. The connections to the published port can come
+  from it.
 - **CSRF and headers:** Each request that changes data must have the header
   `X-Requested-With: qualix` (CSRF protection). The server sets strict security headers (CSP, no
   frames, no-sniff, no-referrer).
@@ -150,8 +158,9 @@ server has these protections:
   directory of the archive.
 - **Changes of the configuration:** Only an admin can make them. The server validates a change with
   `qualix check` before it writes the file. An ETag prevents conflicts between two persons. The file
-  `.qualix-web/audit.jsonl` records the changes, the logins, the runs, and the cancellations. The
-  server can also commit the changes to git.
+  `.qualix-web/audit.jsonl` records the changes, the logins, the runs, and the cancellations. With
+  `auth=proxy`, it contains the address of the user from `X-Forwarded-For`. The server can also
+  commit the changes to git.
 - **File browser:** It shows only names and sizes. It is limited to the directory of the
   configuration, without the state directory of the server.
 

@@ -180,6 +180,9 @@ pip install -r docs/requirements.txt
 make docs                      # docs/_build/html/index.html; a broken link is an error
 ```
 
+`.github/workflows/pages.yml` publishes the site at <https://velomov.github.io/qualix/> on every push
+to `main`.
+
 Add a new page to a `toctree` in `docs/index.md`. Link to other files with ordinary relative links:
 they work on GitHub, and in the site they lead to the page of the file or to GitHub. Write in
 Simplified Technical English: see [docs/STYLE_GUIDE.md](docs/STYLE_GUIDE.md).

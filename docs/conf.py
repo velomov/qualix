@@ -27,6 +27,7 @@ myst_heading_anchors = 3
 suppress_warnings = ["misc.highlighting_failure"]
 
 html_theme = "furo"
+html_baseurl = "https://velomov.github.io/qualix/"  # canonical links
 html_title = f"Qualix {release}"
 html_show_copyright = False  # the copyright holders are in LICENSE
 

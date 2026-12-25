@@ -29,7 +29,7 @@ mariadb = ["pymysql>=1.1"]
 dev = ["pytest>=7.0.0", "pytest-cov>=4.0.0", "jsonschema>=4.0", "typer>=0.9", "tomli>=2.0"]
 
 [project.urls]
-Source = "https://github.com/OrdisoEnterprise/qualix"
+Source = "https://github.com/velomov/qualix"
 
 [tool.setuptools.packages.find]
 where = ["src"]

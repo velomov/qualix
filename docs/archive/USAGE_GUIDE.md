@@ -312,7 +312,7 @@ jobs:
 
       - name: Install Qualix
         run: |
-          pip install qualix
+          # install Qualix from a clone of the repository (it is not on PyPI)
 
       - name: Run Fast Tests
         run: qualix run --config qualix.json --tag fast
@@ -328,7 +328,7 @@ jobs:
 quality:
   stage: test
   script:
-    - pip install qualix
+    # install Qualix from a clone of the repository (it is not on PyPI)
     - qualix validate --config qualix.json
     - qualix run --config qualix.json --tag unit
   artifacts:
@@ -346,7 +346,7 @@ pipeline {
     stages {
         stage('Quality Checks') {
             steps {
-                sh 'pip install qualix'
+                // install Qualix from a clone of the repository (it is not on PyPI)
                 sh 'qualix run --config qualix.json'
             }
         }

@@ -5,11 +5,12 @@ static analysis… any command), parse the reports the tools leave behind, and p
 (history file or database, BI views, dashboards, quality gates).
 
 ```bash
-pip install qualix          # the command and the standard plugins (junit, gcov, cppcheck,
-                            # lizard, gcc, graphviz)
-pip install "qualix[web]"   # + the web interface; also: confluence, postgresql, mariadb, all
+# from a clone of the repository: the command and all plugins
+pip install ./qualix-core ./qualix-plugins/* ./qualix-cli
 qualix init && qualix check && qualix run
 ```
+
+Qualix is not on PyPI: the PyPI package named `qualix` is a different project.
 
 This distribution contains only the command line (module `qualix_cli`). It is built on
 [`qualix-core`](https://github.com/velomov/qualix/tree/main/qualix-core), the library

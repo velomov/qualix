@@ -112,16 +112,20 @@ Bundled plugins: [junit](qualix-plugins/qualix_junit/README.md) (any xUnit XML),
 ## Install
 
 ```bash
-pip install qualix                      # the 'qualix' command and the standard plugins
-pip install "qualix[web]"               # + the web interface (qualix-web)
-pip install "qualix[confluence]"        # + Confluence dashboards
-pip install "qualix[postgresql]"        # + PostgreSQL history ("qualix[mariadb]" for MariaDB/MySQL)
-pip install "qualix[all]"               # everything
+git clone https://github.com/velomov/qualix.git && cd qualix
+pip install ./qualix-core ./qualix-plugins/* ./qualix-cli   # the 'qualix' command and all plugins
 qualix plugins
 ```
 
-From a clone (editable, with test tools): `make install`, or
-`pip install -e qualix-core -e qualix-plugins/qualix_junit ... -e qualix-cli` in one call.
+> [!WARNING]
+> Qualix is not on PyPI. The PyPI package named `qualix` is a different project: do not install it.
+
+Install the packages in one `pip` call, so that they satisfy each other's requirements. Options:
+
+- PostgreSQL or MariaDB history: add `"./qualix-core[postgresql]"` or `"./qualix-core[mariadb]"`.
+- Web interface: run `make frontend` first (it needs Node.js), then add `./qualix-web`.
+- Development (editable, with test tools): `make install`.
+
 Python 3.9+. Nothing here depends on a build, test or analysis tool.
 
 ## Packages

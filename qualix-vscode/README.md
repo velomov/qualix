@@ -45,7 +45,8 @@ also type:
 
 ## Requirements
 
-- `qualix` 0.3 or later (`pip install qualix`), on the `PATH` or set in `qualix.command`.
+- `qualix` 0.3 or later ([installed from the repository](https://github.com/velomov/qualix#install)), on the `PATH` or set in
+  `qualix.command`.
 - A configuration file in the workspace: `qualix.toml`, `qualix.yaml`, `qualix.yml` or
   `qualix.json` (or create one with **Qualix: Create Configuration**).
 - For findings in the code: a `store` sink writing a JSON file, by default

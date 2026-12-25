@@ -88,7 +88,7 @@ export class QualixCli {
     const code = (error as NodeJS.ErrnoException)?.code;
     if (code === "ENOENT") {
       return new CliError(
-        `Cannot start '${this.command()[0]}'. Install Qualix (pip install qualix) or set 'qualix.command'.`,
+        `Cannot start '${this.command()[0]}'. Install Qualix (https://github.com/velomov/qualix#install) or set 'qualix.command'.`,
       );
     }
     return new CliError(String((error as Error)?.message ?? error));

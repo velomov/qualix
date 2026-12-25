@@ -126,7 +126,7 @@ cd qualix-core && pytest -m external
 `qualix-core/tests/integration/test_postgres.py` connects with `POSTGRES_HOST`, `POSTGRES_PORT`,
 `POSTGRES_USER`, `POSTGRES_DB` and `POSTGRES_PASSWORD` (defaults: `localhost`, `5432`, `qualix`;
 they may come from `dev/.env`, which is never committed) and skips when the server is
-unreachable or `psycopg` is not installed (`pip install "qualix-core[postgresql]"`). The store tests run
+unreachable or `psycopg` is not installed (`make install` installs it). The store tests run
 against a real server only when `QUALIX_TEST_POSTGRES_URL` / `QUALIX_TEST_MARIADB_URL` point at a
 *dedicated test database*.
 

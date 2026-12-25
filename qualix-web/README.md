@@ -28,8 +28,9 @@ Runs started in a terminal show up too: the CLI writes a manifest per run in
 ## Quick start
 
 ```bash
-pip install "qualix[web]"                      # qualix + qualix-web (from a clone: make install)
-(cd qualix-web/frontend && npm ci && npm run build)   # from a clone: build the UI (make frontend)
+# from a clone of the repository
+make frontend                                  # build the UI (needs Node.js)
+pip install ./qualix-core ./qualix-plugins/* ./qualix-cli ./qualix-web
 qualix-web serve --config path/to/qualix.yaml  # http://127.0.0.1:8080, no login on localhost
 ```
 

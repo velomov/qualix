@@ -60,7 +60,7 @@ def make_client(project, auth="none", **overrides):
         qualix_command=f"{sys.executable} -m qualix_cli",
         **overrides,
     )
-    return TestClient(create_app(settings)), settings
+    return TestClient(create_app(settings), base_url="http://localhost"), settings
 
 
 @pytest.fixture

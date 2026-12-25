@@ -45,7 +45,14 @@ GitHub Actions runs `.github/workflows/ci.yml` on every pull request and every p
 `ruff` and `mypy` versions are pinned in the workflow (`RUFF_VERSION`, `MYPY_VERSION`) and in
 `.pre-commit-config.yaml`; upgrade them together, on purpose. `.github/workflows/security.yml`
 audits the Python and npm dependencies for known vulnerabilities every Monday (or on demand),
-and Dependabot proposes dependency and action updates weekly.
+and Dependabot proposes dependency and action updates weekly. Two more workflows are advisory
+and never block a merge: `codeql.yml` (static analysis, on pull requests and weekly) and
+`scorecard.yml` (OpenSSF Scorecard, on `main` and weekly).
+
+Actions are pinned to a commit SHA with the version in a comment
+(`uses: actions/checkout@<sha> # v7.0.1`); Dependabot updates both. A checkout that does not push
+sets `persist-credentials: false`. Report vulnerabilities as described in
+[SECURITY.md](SECURITY.md), not in issues.
 
 ## Repository layout
 

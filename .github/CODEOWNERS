@@ -1,0 +1,13 @@
+# Reviewers requested automatically. The last matching pattern wins.
+
+/.github/                       @tito97sp
+/qualix-core/                   @tito97sp
+
+# Packaging: what gets installed, built and shipped
+pyproject.toml                  @tito97sp
+package.json                    @tito97sp
+package-lock.json               @tito97sp
+Dockerfile                      @tito97sp
+/qualix-web/compose.yaml        @tito97sp
+/Makefile                       @tito97sp
+/dev/check_versions.py          @tito97sp

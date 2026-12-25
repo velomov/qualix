@@ -23,7 +23,7 @@ from typing import Dict, List, Optional
 from fastapi import HTTPException, Request
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
-from qualix_web.settings import ROLES, Settings
+from qualix_web.settings import ROLES, Settings, write_private
 
 COOKIE = "qualix_session"
 _SCRYPT = {"n": 2**14, "r": 8, "p": 1}
@@ -75,6 +75,7 @@ class UserStore:
 
     def __init__(self, path: Path) -> None:
         self.path = path
+        self._unknown = hash_password(secrets.token_hex(16))
         self._lock = threading.Lock()
 
     def _read(self) -> Dict[str, Dict[str, str]]:
@@ -83,10 +84,8 @@ class UserStore:
         return json.loads(self.path.read_text(encoding="utf-8")).get("users", {})
 
     def _write(self, users: Dict[str, Dict[str, str]]) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
         temporary = self.path.with_suffix(".tmp")
-        temporary.write_text(json.dumps({"users": users}, indent=2), encoding="utf-8")
-        os.chmod(temporary, 0o600)
+        write_private(temporary, json.dumps({"users": users}, indent=2))
         os.replace(temporary, self.path)
 
     def set(self, name: str, password: Optional[str], role: str) -> None:
@@ -133,7 +132,7 @@ class UserStore:
     def authenticate(self, name: str, password: str) -> Optional[User]:
         entry = self._read().get(name)
         if entry is None:
-            verify_password(password, hash_password("timing"))  # same cost for unknown users
+            verify_password(password, self._unknown)  # same cost for unknown users
             return None
         if verify_password(password, entry.get("password", "")):
             return User(name, entry.get("role", "viewer"))

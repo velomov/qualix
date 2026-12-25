@@ -175,9 +175,11 @@ function EditorBody({ doc, canEdit, onDirty, onFile }: Props & { doc: ConfigDocu
           )}
         </Group>
         <Group gap="xs" wrap="nowrap">
-          <Button variant="default" onClick={() => void validate()} loading={busy === "validate"}>
-            Validate
-          </Button>
+          {canEdit && (
+            <Button variant="default" onClick={() => void validate()} loading={busy === "validate"}>
+              Validate
+            </Button>
+          )}
           {!readOnly && (
             <>
               <TextInput size="xs" w={220} placeholder="Change note (optional)" aria-label="Change note" value={message} onChange={(e) => setMessage(e.currentTarget.value)} />

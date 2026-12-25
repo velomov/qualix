@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -22,6 +23,8 @@ from qualix_web.logs import Redactor, read_chunk, safe_log_path
 from qualix_web.qualix_command import CLIError, QualixCLI
 from qualix_web.runs import FINAL_TASK, QueueFull, RunManager, RunRequest, WebRun
 from qualix_web.settings import Settings
+
+log = logging.getLogger("uvicorn.error")
 
 STATIC = Path(__file__).parent / "static"
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
@@ -94,6 +97,29 @@ class Audit:
             stream.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
 
+def _host_name(header: str) -> str:
+    """The host of a Host header, without the port and the brackets of an IPv6 address."""
+    if header.startswith("["):
+        return header[1:].split("]", 1)[0].lower()
+    return header.rsplit(":", 1)[0].lower()
+
+
+def _redact_all(value: Any, redact: Redactor) -> Any:
+    if isinstance(value, str):
+        return redact(value)
+    if isinstance(value, list):
+        return [_redact_all(item, redact) for item in value]
+    if isinstance(value, dict):
+        return {key: _redact_all(item, redact) for key, item in value.items()}
+    return value
+
+
+def redact_task(task: Dict[str, Any], redact: Redactor) -> Dict[str, Any]:
+    """A task document without secrets: ``${env:NAME}`` is already expanded in these fields."""
+    hidden = {k: _redact_all(task[k], redact) for k in ("commands", "spec", "metadata")}
+    return {**task, **hidden}
+
+
 class LoginBody(BaseModel):
     username: str = Field(max_length=64)
     password: str = Field(max_length=256)
@@ -164,19 +190,23 @@ def create_app(settings: Settings) -> FastAPI:
         openapi_url="/api/openapi.json",
         lifespan=lifespan,
     )
+    hosts = settings.hosts
     app.state.settings, app.state.runs, app.state.cli = settings, runs, cli
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
         path = request.url.path
-        if (
+        response: Response
+        if hosts is not None and _host_name(request.headers.get("host", "")) not in hosts:
+            response = JSONResponse(
+                {"detail": "Unknown host name (see QUALIX_WEB_ALLOWED_HOSTS)"}, status_code=400
+            )
+        elif (
             path.startswith("/api/")
             and request.method not in SAFE_METHODS
             and request.headers.get("x-requested-with") != "qualix"
         ):
-            response: Response = JSONResponse(
-                {"detail": "Missing X-Requested-With: qualix"}, status_code=403
-            )
+            response = JSONResponse({"detail": "Missing X-Requested-With: qualix"}, status_code=403)
         else:
             response = await call_next(request)
         response.headers["Content-Security-Policy"] = DOCS_CSP if path == "/api/docs" else CSP
@@ -263,6 +293,8 @@ def create_app(settings: Settings) -> FastAPI:
     def graph(profile: List[str] = Query(default=[]), user: User = Depends(viewer)):
         document = cli_call(cli.graph, profile)
         archive["dir"] = Path(document["archive_dir"])
+        if not user.has("admin"):
+            document = {**document, "tasks": [redact_task(t, redact) for t in document["tasks"]]}
         return document
 
     @api.get("/tasks/{task_id:path}")
@@ -271,6 +303,8 @@ def create_app(settings: Settings) -> FastAPI:
         found = next((t for t in document["tasks"] if t["id"] == task_id), None)
         if found is None:
             raise HTTPException(404, f"No task {task_id}")
+        if not user.has("admin"):
+            found = redact_task(found, redact)
         return {"task": found, "history": runs.history(task_id)}
 
     @api.get("/check")
@@ -416,9 +450,11 @@ def create_app(settings: Settings) -> FastAPI:
         user: User = Depends(viewer),
     ):
         path, finished = _log_state(run_id, task_id)
-        text, next_offset, size, complete = read_chunk(path, offset, limit, finished)
+        text, next_offset, size, complete = read_chunk(
+            path, offset, limit, finished, redact.secrets()
+        )
         return {
-            "text": redact(text),
+            "text": text,
             "offset": offset,
             "next_offset": next_offset,
             "size": size,
@@ -447,14 +483,12 @@ def create_app(settings: Settings) -> FastAPI:
                 state = runs.task_state(run_id, task_id) or {}
                 finished = state.get("status") in FINAL_TASK
                 text, offset_next, _size, complete = await loop.run_in_executor(
-                    None, read_chunk, path, offset, 262144, finished
+                    None, read_chunk, path, offset, 262144, finished, redact.secrets()
                 )
                 if text:
                     yield {
                         "event": "log",
-                        "data": json.dumps(
-                            {"text": redact(text), "offset": offset}, ensure_ascii=False
-                        ),
+                        "data": json.dumps({"text": text, "offset": offset}, ensure_ascii=False),
                     }
                 offset = offset_next
                 if complete:
@@ -488,7 +522,9 @@ def create_app(settings: Settings) -> FastAPI:
         return document
 
     @api.post("/config/validate")
-    def validate_config(body: ContentBody, user: User = Depends(viewer)):
+    def validate_config(body: ContentBody, user: User = Depends(admin)):
+        # Admin, as for saving: checking a configuration loads its plugins (Python code) and
+        # expands ${env:...}, and an included file is checked in place.
         return config_errors(config_files.validate, body.content, body.file)
 
     @api.put("/config")
@@ -519,16 +555,19 @@ def create_app(settings: Settings) -> FastAPI:
     @api.get("/files")
     def files(path: str = "", user: User = Depends(viewer)):
         root = settings.config.parent.resolve()
-        target = (root / path).resolve()
         try:
+            target = (root / path).resolve()
             relative = target.relative_to(root)
         except ValueError:
             raise HTTPException(403, "Outside the project directory") from None
+        state = settings.state_path
+        if root in state.parents and (target == state or state in target.parents):
+            raise HTTPException(403, "The server's own files are not listed")
         if not target.is_dir():
             raise HTTPException(404, "Not a directory")
         entries = []
         for child in sorted(target.iterdir(), key=lambda p: (not p.is_dir(), p.name))[:2000]:
-            if child.name.startswith(".qualix-web"):
+            if child.name.startswith(".qualix-web") or child == state:
                 continue
             entry: Dict[str, Any] = {
                 "name": child.name,
@@ -551,12 +590,11 @@ def create_app(settings: Settings) -> FastAPI:
         try:
             document = cli.check()
         except CLIError as exc:
-            return JSONResponse({"status": "unavailable", "detail": str(exc)}, status_code=503)
+            log.warning("not ready: %s", exc)
+            return JSONResponse({"status": "unavailable"}, status_code=503)
         if document.get("kind") == "error":
-            return JSONResponse(
-                {"status": "invalid configuration", "detail": document.get("errors")},
-                status_code=503,
-            )
+            log.warning("not ready: invalid configuration: %s", document.get("errors"))
+            return JSONResponse({"status": "invalid configuration"}, status_code=503)
         return {"status": "ready", "valid": document.get("valid")}
 
     @app.get("/metrics", include_in_schema=False)

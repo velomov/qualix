@@ -38,7 +38,7 @@ qualix-web serve --config path/to/qualix.yaml  # http://127.0.0.1:8080, no login
 ```bash
 # from the repository root; WORKSPACE is the directory holding qualix.yaml and your sources
 export WORKSPACE=$PWD/qualix-web/demo QUALIX_UID=$(id -u) QUALIX_GID=$(id -g) QUALIX_PORT=8095
-QUALIX_WEB_ADMIN_PASSWORD='admin' \
+QUALIX_WEB_ADMIN_PASSWORD='choose-a-long-one' \
   docker compose -f qualix-web/compose.yaml up -d --build      # first start creates 'admin'
 # open http://127.0.0.1:$QUALIX_PORT
 docker compose -f qualix-web/compose.yaml exec qualix-web qualix-web user add ana --role operator
@@ -82,7 +82,7 @@ workspace. Don't mount the Docker socket into the container: that gives it root 
 |---|---|
 | viewer | see the graph, runs, logs, configuration, plugins |
 | operator | also start, cancel and retry runs |
-| admin | also change the configuration |
+| admin | also validate and change the configuration |
 
 | `--auth` / `QUALIX_WEB_AUTH` | |
 |---|---|
@@ -109,6 +109,7 @@ Every option is a command-line flag of `qualix-web serve` or an environment vari
 | `QUALIX_WEB_CONFIG` | — | The Qualix configuration served. |
 | `QUALIX_WEB_HOST` / `_PORT` | `127.0.0.1` / `8080` | `0.0.0.0` in the container. |
 | `QUALIX_WEB_AUTH` | `auto` | `none`, `local`, `proxy` (see above). |
+| `QUALIX_WEB_ALLOWED_HOSTS` | loopback names without login on localhost, any otherwise | Accepted `Host` headers, comma separated, or `*`. Set it when a proxy forwards another name to a server without login. |
 | `QUALIX_WEB_STATE_DIR` | `<config dir>/.qualix-web` | Web runs and their events, audit log, users, session key. Add it to `.gitignore`. |
 | `QUALIX_WEB_MAX_CONCURRENT_RUNS` | `2` | Runs started from the UI at the same time. More are queued (`QUALIX_WEB_MAX_QUEUED_RUNS`, 20). Runs sharing a working directory wait for each other (qualix's directory locks). |
 | `QUALIX_WEB_GIT_COMMIT` | `false` | Commit every configuration change made in the UI (author recorded in the message). |
@@ -126,13 +127,41 @@ So:
   profile adds Caddy with automatic certificates, the `sso` profile adds oauth2-proxy.
 - **CSRF and headers:** every state-changing request needs the `X-Requested-With: qualix` header
   (CSRF protection). Strict security headers are set (CSP, frame denial, no-sniff, no-referrer).
-- **Logs:** log text is redacted. Values from the project's `.env`, and environment variables
+- **DNS rebinding:** without a login on localhost, only requests addressed to a loopback name are
+  answered (`QUALIX_WEB_ALLOWED_HOSTS`), so a web page cannot reach the server through a domain
+  name of its own.
+- **First admin password:** `QUALIX_WEB_ADMIN_PASSWORD` (or `..._FILE`) is only read when no user
+  exists; the users file keeps a scrypt hash. Remove the variable after the first start. It is
+  not passed on to qualix and the tasks, nor is `QUALIX_WEB_SECRET_KEY`.
+- **Logs:** log text is redacted, and so are the resolved commands shown to viewers and operators. Values from the project's `.env`, and environment variables
   whose names look secret, are shown as `••••••`. Logs are only served from the archive's `logs`
   directory.
 - **Configuration edits:** only for admins, validated with `qualix check` before anything is
   written. They are protected against concurrent edits (ETag), recorded in
   `.qualix-web/audit.jsonl` (also logins, runs, cancellations) and optionally committed to git.
-- **File browser:** limited to the configuration's directory.
+- **File browser:** names and sizes only, limited to the configuration's directory, without the
+  server's state directory.
+
+### Trust boundary
+
+qualix-web executes arbitrary commands by design. The roles decide who may trigger or change
+them; they do not sandbox the commands:
+
+- **admin is a shell.** Whoever changes the configuration chooses the commands and the plugins
+  (Python code) that run as the server's user. Validating a configuration loads its plugins, so
+  it needs this role too.
+- **operator runs what the workspace contains.** An operator cannot pass a command or an
+  argument, only select tasks, tags, profiles and sinks. But the tasks execute the project's
+  scripts and sources: whoever can change those files (a branch checked out in the workspace, for
+  instance) runs code on the next run.
+- **viewer runs nothing**, but reads everything shown: raw configuration files included. Keep
+  secrets out of them, in `.env` or the environment (`${env:NAME}`).
+- **Tasks have the server's rights.** They run as the same user and can read `.qualix-web/`
+  (password hashes, session key), the environment and the network. Task code you do not trust
+  must not run on this server. Isolate with the container, a dedicated user and a workspace
+  holding only what the tasks need; redaction hides secrets from log readers, not from tasks.
+- **`auth=none` trusts the whole machine:** any local user or process that can connect to the
+  port is an admin. Use `--auth local` on shared machines.
 
 ## How it works
 

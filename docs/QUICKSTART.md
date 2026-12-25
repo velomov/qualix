@@ -1,22 +1,28 @@
 # Quick start
 
-Ten minutes from nothing to a tested, gated, published project. Every command below works on any
-project: replace the commands with your own build and test commands.
+This procedure shows you how to install Qualix, run tasks, and add quality gates.
+The commands are applicable to all projects. Replace the example commands with the build and test
+commands of your project.
 
-## 1. Install
+## 1. Install Qualix
+
+Install the `qualix` command and the standard plugins. Then show the available plugins:
 
 ```bash
 pip install qualix                    # or, from a clone: make install
-qualix plugins                        # parsers, sinks and report types now available
+qualix plugins                        # shows the parsers, sinks, and report types
 ```
 
 ## 2. Describe your project
 
+Make a configuration file:
+
 ```bash
-qualix init                           # writes a commented qualix.yaml
+qualix init                           # writes qualix.yaml, with comments
 ```
 
-Edit it. A component is a part of your product; a task is a command plus the reports it leaves:
+A component is a part of your product. A task is a command and the reports that it writes.
+Edit the file to describe your components and their tasks:
 
 ```yaml
 project: acme
@@ -30,10 +36,10 @@ components:
     tasks:
       test:
         run: pytest --junitxml=${out}/junit.xml
-        ok_exit_codes: [0, 1]         # failing tests still produce the report
+        ok_exit_codes: [0, 1]         # pytest also writes the report when a test fails
         parse: {with: junit, files: "${out}/junit.xml"}
 
-  firmware:                           # a C project built with make
+  firmware:                           # a C project that uses make
     path: firmware
     tasks:
       build: {run: make -j}
@@ -47,29 +53,36 @@ components:
         parse: {with: cppcheck, files: "${out}/cppcheck.xml"}
 ```
 
-## 3. Check and preview
+## 3. Examine the configuration
+
+Before you run the tasks, make sure that the configuration is correct:
 
 ```bash
-qualix check                          # configuration, plugin options, sinks
-qualix list                           # every task
-qualix show firmware:test             # one task, fully resolved
-qualix run --dry-run                  # the plan, in order
+qualix check                          # finds errors in the configuration
+qualix list                           # shows all the tasks
+qualix show firmware:test             # shows one task with all its values
+qualix run --dry-run                  # shows the sequence, but does not run the tasks
 ```
 
-## 4. Run
+## 4. Run the tasks
+
+Use one of these commands:
 
 ```bash
-qualix run                            # everything
-qualix run firmware -j 4              # one component (its 'needs' are added)
-qualix run '*:test'                   # every test task
-qualix parse backend:test             # re-read existing reports without running the command
+qualix run                            # runs all the tasks
+qualix run firmware -j 4              # runs one component and the tasks in its 'needs'
+qualix run '*:test'                   # runs all the test tasks
+qualix parse backend:test             # reads the reports again, but does not run the command
 ```
 
-Each task prints one line; a failing one also prints the end of its log
-(`.qualix/logs/latest/<task>.log`). The results are in `.qualix/history.json`
-([event format](EVENTS.md)).
+Qualix shows one line for each task. If a task fails, Qualix also shows the end of its log.
+The full log is in `.qualix/logs/latest/<task>.log`.
+
+The results are in `.qualix/history.json`. For the format, refer to [Events](EVENTS.md).
 
 ## 5. Add quality gates
+
+A quality gate is a limit for a result. Add these gates to the configuration:
 
 ```yaml
 gates:
@@ -77,20 +90,26 @@ gates:
   - {report_type: static_analysis, metric: findings_summary.error, max_increase: 0}
 ```
 
-`qualix run` now exits 1 when a test fails or a new static-analysis error appears.
+The first gate fails if a test fails. The second gate fails if the number of static analysis errors
+increases. If a gate fails, the exit code of `qualix run` is 1.
 
-## 6. Share and reuse
+## 6. Use more functions
 
-- Same tasks for several components: move them to a `templates:` entry and write
-  `use: <template>` in each component ([Configuration](CONFIGURATION.md#templates)).
-- Different settings in CI: a `profiles: {ci: {...}}` entry and `qualix run --profile ci`.
-- A database for BI tools: `target: ${env:QUALIX_REPORT_DB}` with a SQLite, PostgreSQL or MariaDB
-  URL; tables and views are created automatically ([data model](ANALYSIS_DATA_MODEL.md)).
-- A dashboard: a `confluence` sink ([its README](../qualix-plugins/qualix_confluence/README.md)).
-- Editor completion: `qualix schema -o qualix.schema.json` and, as the first line of the file,
-  `# yaml-language-server: $schema=qualix.schema.json`.
+- To use the same tasks in many components, put them in a `templates:` entry.
+  Then write `use: <template>` in each component.
+  Refer to [Templates](CONFIGURATION.md#templates).
+- To use different settings in CI, add a `profiles: {ci: {...}}` entry.
+  Then use the command `qualix run --profile ci`.
+- To keep the results in a database, set `target: ${env:QUALIX_REPORT_DB}` in the `store` sink.
+  Put a SQLite, PostgreSQL, or MariaDB URL in that variable. Qualix makes the tables and the views.
+  Refer to the [analysis data model](ANALYSIS_DATA_MODEL.md).
+- To show the results on a dashboard, add a `confluence` sink.
+  Refer to the [Confluence plugin](../qualix-plugins/qualix_confluence/README.md).
+- To get completion in your editor, use the command `qualix schema -o qualix.schema.json`.
+  Then write `# yaml-language-server: $schema=qualix.schema.json` on the first line of the
+  configuration file.
 
-## 7. Your own tool
+## 7. Add your tool
 
-A parser for any report format is a small Python file listed in `plugins:`
-([Writing plugins](PLUGIN_API.md)).
+If no plugin reads the reports of your tool, write a parser. A parser is a small Python file.
+Add its path to `plugins:` in the configuration. Refer to [Writing plugins](PLUGIN_API.md).

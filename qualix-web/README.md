@@ -186,7 +186,7 @@ browser ── REST + server-sent events ──► FastAPI (qualix-web)
   enough for the UI to build a form. Plugins ship no frontend code (see
   [Writing plugins](../docs/PLUGIN_API.md)).
 
-API reference: [API.md](API.md), or `/api/docs` on a running server.
+API reference: [API.md](./API.md), or `/api/docs` on a running server.
 
 ## Operations
 

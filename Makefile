@@ -13,7 +13,7 @@ MYPY_TARGETS := qualix-core/src/qualix qualix-cli/src/qualix_cli qualix-web/src/
 
 .PHONY: help install frontend check test test-core test-cli test-web test-frontend test-vscode \
         vscode coverage \
-        lint format typecheck versions docker dev-db hooks clean
+        lint format typecheck versions docs docker dev-db hooks clean
 
 help:
 	@echo "make install        editable install of every package (+ test tools)"
@@ -29,6 +29,7 @@ help:
 	@echo "make lint           ruff: lint and formatting check (no changes)"
 	@echo "make format         ruff: fix what can be fixed and format"
 	@echo "make typecheck      mypy on every package"
+	@echo "make docs           build the documentation site into docs/_build/html (Python 3.13+)"
 	@echo "make hooks          install the git pre-commit hooks"
 	@echo "make docker         build the qualix-web image"
 	@echo "make dev-db         start the local MariaDB (dev/compose.yaml)"
@@ -80,6 +81,10 @@ typecheck:
 versions:
 	python3 dev/check_versions.py
 
+# The tools are in docs/requirements.txt, apart from the packages: they need a newer Python
+docs:
+	python3 -m sphinx -W --keep-going -E -b html docs docs/_build/html
+
 hooks:
 	pre-commit install
 
@@ -91,4 +96,4 @@ dev-db:
 
 clean:
 	find . -type d -name __pycache__ -prune -not -path "./dev/*" -exec rm -rf {} +
-	rm -rf build dist htmlcov .coverage */.pytest_cache */src/*.egg-info qualix-plugins/*/src/*.egg-info
+	rm -rf build dist htmlcov docs/_build .coverage */.pytest_cache */src/*.egg-info qualix-plugins/*/src/*.egg-info

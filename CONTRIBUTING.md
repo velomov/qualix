@@ -39,6 +39,7 @@ GitHub Actions runs `.github/workflows/ci.yml` on every pull request and every p
 | qualix-web backend / frontend | pytest; TypeScript typecheck, ESLint, Vitest, production build |
 | VS Code extension | TypeScript typecheck, ESLint, unit tests (`node --test`), `.vsix` package |
 | Build packages | versions aligned (`dev/check_versions.py`), wheels and sdists build, `twine check` |
+| Documentation | the Sphinx site builds without warnings (`make docs`) |
 | Docker image | the image builds, starts on the demo project and answers `/readyz` |
 | CI passed | succeeds only when every job above did: the one check to require on `main` |
 
@@ -86,7 +87,7 @@ qualix-web/       distribution qualix-web: backend (src/qualix_web), frontend/, 
                   compose.yaml, demo/ (a fast fake project), tests/
 qualix-vscode/    the VS Code extension (TypeScript, not a Python distribution): drives the
                   `qualix` command like qualix-web
-docs/             CONFIGURATION.md, PLUGIN_API.md, EVENTS.md, ARCHITECTURE.md, data models
+docs/             the documentation site: Markdown pages, conf.py (Sphinx), requirements.txt
 examples/         sample configurations
 dev/              compose.yaml: local MariaDB/PostgreSQL; dev/.env and dev/db are not committed
 ```
@@ -175,8 +176,20 @@ and sinks receive the events.
 
 ## Documentation
 
-User documentation is Markdown in `docs/` (start with `docs/CONFIGURATION.md`). Sphinx sources are
-in `docs/source/`. When you change an option, update the extension README and run
+User documentation is Markdown in `docs/`, built into a site with Sphinx and MyST. The pages of the
+plugins, `qualix-web` and `qualix-vscode` include the README of each package: edit the README.
+Build the site with Python 3.13 or later (only the documentation tools need it):
+
+```bash
+pip install -r docs/requirements.txt
+make docs                      # docs/_build/html/index.html; a broken link is an error
+```
+
+Add a new page to a `toctree` in `docs/index.md`. Link to other files with ordinary relative links:
+they work on GitHub, and in the site they lead to the page of the file or to GitHub. Write in
+Simplified Technical English: see [docs/STYLE_GUIDE.md](docs/STYLE_GUIDE.md).
+
+When you change an option, update the extension README and run
 `qualix schema` to check the generated schema.
 
 ## Pull request process
